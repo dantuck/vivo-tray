@@ -1,8 +1,12 @@
 <script lang="ts">
   import type { Verdict } from './lib/vivo';
 
-  /** One arc per place a copy is kept, coloured by how it is doing; the middle says how many are fine. */
-  let { verdicts, busy = false, label }: { verdicts: Verdict[]; busy?: boolean; label: string } = $props();
+  export interface Arc { verdict: Verdict; label: string }
+
+  /** One arc per place a copy is kept, coloured by how it is doing; the middle says how many are fine.
+   *  Hovering an arc reports what it stands for through `onhover`. */
+  let { arcs, busy = false, label, onhover }: { arcs: Arc[]; busy?: boolean; label: string; onhover?: (label: string | null) => void } = $props();
+  const verdicts = $derived(arcs.map((a) => a.verdict));
 
   const stroke: Record<Verdict, string> = { ok: 'stroke-ok', note: 'stroke-warn', problem: 'stroke-danger' };
   const healthy = $derived(verdicts.filter((v) => v === 'ok').length);
@@ -16,10 +20,13 @@
     {#if busy}
       <circle cx="18" cy="18" r="15.9155" fill="none" class="stroke-accent" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="28 72" />
     {:else}
-      {#each verdicts as v, i}
+      {#each arcs as arc, i}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <circle
-          cx="18" cy="18" r="15.9155" fill="none" class={`${stroke[v]} arc`} stroke-width="3.4" stroke-linecap="butt"
+          cx="18" cy="18" r="15.9155" fill="none" class={`${stroke[arc.verdict]} arc hover:opacity-70`} stroke-width="3.4" stroke-linecap="butt"
+          style="pointer-events: stroke"
           stroke-dasharray={`${size - gap} ${100 - size + gap}`} stroke-dashoffset={-(i * size)}
+          onmouseenter={() => onhover?.(arc.label)} onmouseleave={() => onhover?.(null)}
         />
       {/each}
     {/if}

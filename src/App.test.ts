@@ -73,7 +73,7 @@ describe('the panel', () => {
     expect(screen.queryByText(/synced 2 hours ago/)).toBeNull();
     await fireEvent.click(toggle);
     expect(screen.getByText(/synced 2 hours ago/)).toBeTruthy();
-    expect(await screen.findByText(/2 snapshots kept/)).toBeTruthy();
+    expect(await screen.findByText(/2 restore points/)).toBeTruthy();
     expect(calls.some(([c, a]) => c === 'get_snapshots' && JSON.stringify(a) === '{"task":"photos"}')).toBe(true);
   });
 

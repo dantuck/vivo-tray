@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Settings from './Settings.svelte';
   import Notes from './Notes.svelte';
-  import HealthRing from './HealthRing.svelte';
+  import HealthRing, { type Arc } from './HealthRing.svelte';
   import TaskCard from './TaskCard.svelte';
   import { newestSnapshot, tally } from './lib/insight';
   import { ago, byUrgency, headline, orderTasks, percent, permissionBlocked, recoveryNeedsAttention, remoteName, scheduleLine, setupChecks } from './lib/summary';
@@ -27,7 +27,15 @@
   const busy = $derived((report?.running.length ?? 0) > 0);
 
   const counts = $derived(report ? tally(report) : null);
-  const verdicts = $derived<Verdict[]>(report ? report.tasks.flatMap((t) => [...(t.local ? [t.local.verdict] : []), ...t.remotes.map((r) => r.verdict)]) : []);
+  const arcs = $derived<Arc[]>(
+    report
+      ? report.tasks.flatMap((t) => [
+          ...(t.local ? [{ verdict: t.local.verdict, label: `${t.name} · latest backup · ${t.local.message}` }] : []),
+          ...t.remotes.map((r) => ({ verdict: r.verdict, label: `${t.name} · ${remoteName(r.url)} · ${r.message}` })),
+        ])
+      : [],
+  );
+  let pointed = $state<string | null>(null);
   const newest = $derived(report ? newestSnapshot(report) : null);
   const subline = $derived(
     !report ? ''
@@ -157,10 +165,10 @@
 <main class="flex h-screen flex-col overflow-hidden rounded-2xl border border-line bg-panel text-ink">
   <header class="flex items-center gap-3 px-4 pt-4 pb-3">
     {#if head}
-      <HealthRing {verdicts} busy={head.tone === 'busy'} label={counts ? `${counts.healthy} of ${counts.total} copies healthy` : ''} />
+      <HealthRing {arcs} onhover={(l) => { pointed = l; }} busy={head.tone === 'busy'} label={counts ? `${counts.healthy} of ${counts.total} copies healthy` : ''} />
       <div class="min-w-0 flex-1">
         <h1 class="m-0 text-[15px] font-semibold leading-tight tracking-tight" aria-live="polite">{head.text}</h1>
-        <p class="m-0 mt-0.5 truncate text-[11px] text-muted">{subline}</p>
+        <p class="m-0 mt-0.5 truncate text-[11px] text-muted" title={pointed ?? subline}>{pointed ?? subline}</p>
       </div>
     {:else}
       <h1 class="m-0 flex-1 text-sm font-semibold text-muted">{error ? 'Vivo' : 'Reading backup status…'}</h1>

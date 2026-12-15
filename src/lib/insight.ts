@@ -1,3 +1,4 @@
+import { days as weekdays, dayName, parseSchedule } from './schedule';
 import type { Report, SnapshotHistory, Task, Verdict } from './vivo';
 
 const DAY = 86400;
@@ -5,14 +6,17 @@ const DAY = 86400;
 export interface Freshness {
   /** 0 (just now) to 1 (as old as vivo allows); more than that is capped. */
   fraction: number;
+  /** The age itself, in seconds. */
+  age: number;
   verdict: Verdict;
 }
 
 /** How close a copy is to being stale. `maxAgeHours` is vivo's own limit (48 unless configured). */
 export function freshness(at: number | null | undefined, now: number, maxAgeHours = 48): Freshness | null {
   if (at == null) return null;
-  const fraction = Math.min(1, Math.max(0, (now - at) / (maxAgeHours * 3600)));
-  return { fraction, verdict: fraction >= 1 ? 'problem' : fraction >= 0.75 ? 'note' : 'ok' };
+  const age = Math.max(0, now - at);
+  const fraction = Math.min(1, age / (maxAgeHours * 3600));
+  return { fraction, age, verdict: fraction >= 1 ? 'problem' : fraction >= 0.75 ? 'note' : 'ok' };
 }
 
 /** The oldest of the copies a task has is how stale the task really is, so a bar shows that one. */
@@ -65,3 +69,116 @@ export const snapshotCount = (history: SnapshotHistory): number =>
 /** "Dec 12" for a bar's tooltip. */
 export const dayLabel = (start: number): string =>
   new Date(start * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** A remote that is more than this much older than the local snapshot is "behind"; a normal sync lags by minutes. */
+const BEHIND = 3600;
+
+/** The oldest remote, when it trails the local snapshot; otherwise null, because then there is nothing to flag. */
+export function remoteBehind(task: Task, now: number, maxAgeHours = 48): Freshness | null {
+  const local = task.local?.latest_snapshot?.time;
+  const synced = task.remotes.map((r) => r.last_ok_at).filter((t): t is number => typeof t === 'number');
+  if (typeof local !== 'number' || synced.length === 0) return null;
+  const oldest = Math.min(...synced);
+  return local - oldest > BEHIND ? freshness(oldest, now, maxAgeHours) : null;
+}
+
+/** "remote 30h / 48h": how old the lagging remote is against what vivo allows. */
+export function ageCaption(fresh: Freshness, maxAgeHours: number): string {
+  const hours = Math.floor(fresh.age / 3600);
+  const age = fresh.age < 3600 ? '<1h' : hours >= 48 ? `${Math.floor(hours / 24)}d` : `${hours}h`;
+  return `remote ${age} / ${maxAgeHours}h`;
+}
+
+/** The schedule that runs `task`: its own, or the unnamed one when it is the default task. */
+export function scheduleOf(report: Report, task: Task): string | null {
+  const own = report.schedules.find((s) => s.task === task.name);
+  const unnamed = report.schedules.find((s) => s.task === null);
+  return (own ?? (report.default_task === task.name ? unnamed : undefined))?.when ?? null;
+}
+
+/** The next time a `daily 03:00` / `weekly mon 03:00` schedule fires after `now`, in seconds. */
+export function nextRun(when: string | null, now: number): number | null {
+  if (!when) return null;
+  const { at, weekly } = parseSchedule(when);
+  const time = /^(\d{1,2}):(\d{2})$/.exec(at);
+  if (!time) return null;
+  const from = new Date(now * 1000);
+  const weekday = weekly ? (weekdays.indexOf(weekly as (typeof weekdays)[number]) + 1) % 7 : null;
+  for (let add = 0; add <= 7; add++) {
+    const candidate = new Date(from.getFullYear(), from.getMonth(), from.getDate() + add, Number(time[1]), Number(time[2]));
+    if (candidate.getTime() / 1000 <= now) continue;
+    if (weekday !== null && candidate.getDay() !== weekday) continue;
+    return candidate.getTime() / 1000;
+  }
+  return null;
+}
+
+/** "tomorrow 03:00 · in 9h" */
+export function describeNext(next: number, now: number): string {
+  const at = new Date(next * 1000);
+  const today = new Date(now * 1000);
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const away = Math.round((midnight(at) - midnight(today)) / (DAY * 1000));
+  const day = away <= 0 ? 'today' : away === 1 ? 'tomorrow' : dayName(weekdays[(at.getDay() + 6) % 7]!);
+  const clock = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  const secs = next - now;
+  const wait = secs < 3600 ? `in ${Math.max(1, Math.round(secs / 60))}m` : secs < 2 * DAY ? `in ${Math.round(secs / 3600)}h` : `in ${Math.round(secs / DAY)}d`;
+  return `${day} ${clock} · ${wait}`;
+}
+
+/** A check that has not run for this long is worth a look; vivo may run it less often than a backup on purpose. */
+const CHECK_STALE_DAYS = 14;
+
+export interface Checked { at: number; verdict: Verdict }
+
+/** When the repository was last verified (`restic check`), or null if vivo has never recorded one. */
+export function lastChecked(task: Task, now: number): Checked | null {
+  const at = task.steps?.check;
+  if (typeof at !== 'number') return null;
+  return { at, verdict: now - at > CHECK_STALE_DAYS * DAY ? 'note' : 'ok' };
+}
+
+export interface Gap { from: number; to: number }
+
+/** How far back every scheduled run still has its own snapshot. vivo's `forget` keeps 7 dailies and 5 weeklies by
+ *  default, so before this a long stretch is retention thinning, not a missed backup. */
+export const gapWindowDays = (intervalHours: number): number => (intervalHours >= 168 ? 35 : 7);
+
+/** How often a schedule is meant to produce a snapshot; unscheduled tasks get vivo's own age limit. */
+export function intervalHours(when: string | null, maxAgeHours = 48): number {
+  if (!when) return maxAgeHours;
+  return parseSchedule(when).weekly ? 168 : 24;
+}
+
+/** Stretches with no snapshot for more than twice the schedule's interval, among the snapshots retention still
+ *  keeps one per run of; oldest first. */
+export function snapshotGaps(history: SnapshotHistory, interval: number, now: number): Gap[] {
+  const since = now - gapWindowDays(interval) * DAY;
+  const times = history.repos.filter((r) => !r.remote).flatMap((r) => r.snapshots.map((s) => s.time)).filter((t) => t >= since).sort((a, b) => a - b);
+  const found: Gap[] = [];
+  for (let i = 1; i < times.length; i++) {
+    if (times[i]! - times[i - 1]! > 2 * interval * 3600) found.push({ from: times[i - 1]!, to: times[i]! });
+  }
+  return found;
+}
+
+/** Whether a day with no snapshot falls inside a gap, so the chart can mark it as unprotected. */
+export const inGap = (gaps: Gap[], dayStart: number): boolean => gaps.some((g) => g.from < dayStart + DAY && g.to > dayStart);
+
+/** The longest of the gaps, or null. */
+export const longestGap = (gaps: Gap[]): Gap | null => [...gaps].sort((a, b) => b.to - b.from - (a.to - a.from))[0] ?? null;
+
+/** "4 days", "3 months": how far back a span reaches, coarse. */
+export function span(secs: number): string {
+  const d = Math.max(0, Math.floor(secs / DAY));
+  if (d < 1) return 'less than a day';
+  if (d < 60) return `${d} ${d === 1 ? 'day' : 'days'}`;
+  if (d < 730) return `${Math.round(d / 30)} months`;
+  return `${Math.round(d / 365)} years`;
+}
+
+/** The oldest local snapshot, so the panel can say how far back a restore reaches. */
+export function oldestSnapshot(history: SnapshotHistory): number | null {
+  const times = history.repos.filter((r) => !r.remote).flatMap((r) => r.snapshots.map((s) => s.time));
+  return times.length ? Math.min(...times) : null;
+}

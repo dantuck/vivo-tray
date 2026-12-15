@@ -27,6 +27,8 @@ export interface Task {
   last_run: RunReport;
   running: boolean;
   paused?: boolean;
+  /** When each step last finished, in seconds; a step vivo has never run is missing. */
+  steps?: { check?: number | null; forget?: number | null; sync?: number | null };
   problems: number;
 }
 export interface Schedule { task: string | null; when: string | null; backend: string }
@@ -37,6 +39,7 @@ export interface Report {
   generated_at: number;
   repos_checked: boolean;
   max_age_hours?: number;
+  default_task?: string;
   ok: boolean;
   problems: number;
   tasks: Task[];
