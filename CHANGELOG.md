@@ -3,6 +3,12 @@
 <!-- Newest first. scripts/release.mjs reads this: "## x.y.z - YYYY-MM-DD", then "### Heading" and one "- item" per line.
      Write for people who use Vivo, not for developers. `backticks` are the only formatting. -->
 
+## 0.1.1 - 2026-12-15
+
+### New
+- A new icon: two pages, a copy of your files. The front page changes colour with how your backups are: green with a check when all is well, orange with `!` when something needs attention, blue with dots while a backup runs, and grey with `?` when Vivo cannot read vivo's status.
+- Next to the icon, Vivo now shows only the number of problems.
+
 ## 0.1.0 - 2026-12-15
 
 ### New

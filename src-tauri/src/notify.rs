@@ -1,6 +1,7 @@
 //! What the menu bar icon says, and the notification when something goes wrong.
 
 use serde_json::Value;
+use tauri::image::Image;
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
@@ -37,14 +38,42 @@ fn running_task(report: &Value) -> Option<&str> {
     report.get("running")?.as_array()?.first()?.get("current")?.as_str()
 }
 
-/// Text beside the icon: busy, or the number of problems, or nothing when all is well.
-pub fn title_for(report: &Value) -> String {
+/// What the icon shows. A run in progress wins over problems: it may be fixing them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Ok,
+    Problem,
+    Running,
+    Unknown,
+}
+
+pub fn look_of(report: &Value) -> Look {
     if running_task(report).is_some() {
-        return "↻".to_string();
+        Look::Running
+    } else if problems(report) > 0 {
+        Look::Problem
+    } else {
+        Look::Ok
     }
-    match problems(report) {
-        0 => String::new(),
-        n => format!("⚠ {n}"),
+}
+
+/// The menu bar picture for a state: two sheets, the front one in the state's colour. These are not
+/// template images (a template has no colour), so they stay as drawn on a light or dark menu bar.
+pub fn icon_for(look: Look) -> Image<'static> {
+    let bytes: &[u8] = match look {
+        Look::Ok => include_bytes!("../icons/tray-ok.png"),
+        Look::Problem => include_bytes!("../icons/tray-problem.png"),
+        Look::Running => include_bytes!("../icons/tray-running.png"),
+        Look::Unknown => include_bytes!("../icons/tray-unknown.png"),
+    };
+    Image::from_bytes(bytes).expect("the tray icons are valid PNG files")
+}
+
+/// Text beside the icon: the number of problems, nothing when all is well or a backup is running.
+pub fn title_for(report: &Value) -> String {
+    match (running_task(report), problems(report)) {
+        (Some(_), _) | (None, 0) => String::new(),
+        (None, n) => n.to_string(),
     }
 }
 
@@ -98,6 +127,7 @@ fn tooltip_for(report: &Value) -> String {
 /// `previous` is None for the first status after the app starts: problems that were there already are not news.
 pub fn apply(app: &AppHandle, previous: Option<&Value>, report: &Value) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_icon(Some(icon_for(look_of(report))));
         let _ = tray.set_title(Some(title_for(report)));
         let _ = tray.set_tooltip(Some(tooltip_for(report)));
     }
@@ -111,7 +141,8 @@ pub fn apply(app: &AppHandle, previous: Option<&Value>, report: &Value) {
 /// vivo could not be read at all.
 pub fn unreadable(app: &AppHandle, why: &str) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_title(Some("?".to_string()));
+        let _ = tray.set_icon(Some(icon_for(Look::Unknown)));
+        let _ = tray.set_title(Some(String::new()));
         let _ = tray.set_tooltip(Some(format!("Vivo: {}", shorten(why, 120))));
     }
 }
@@ -139,9 +170,13 @@ mod tests {
 
     #[test]
     fn the_icon_is_busy_then_counts_problems_then_is_quiet() {
-        assert_eq!(title_for(&failing()), "⚠ 2");
+        assert_eq!(title_for(&failing()), "2");
+        assert_eq!(look_of(&failing()), Look::Problem);
         assert_eq!(title_for(&json!({ "problems": 0, "running": [] })), "");
-        assert_eq!(title_for(&json!({ "problems": 2, "running": [{ "current": "synology" }] })), "↻");
+        let busy = json!({ "problems": 2, "running": [{ "current": "synology" }] });
+        assert_eq!(title_for(&busy), "");
+        assert_eq!(look_of(&busy), Look::Running);
+        assert_eq!(look_of(&json!({ "problems": 0 })), Look::Ok);
         assert_eq!(title_for(&json!({})), "");
     }
 

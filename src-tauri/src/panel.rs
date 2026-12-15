@@ -3,7 +3,6 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Emitter, Manager, PhysicalPosition, Rect, WebviewWindow, Window, WindowEvent};
@@ -47,8 +46,8 @@ pub fn init(app: &mut App) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &backup, &log, &line()?, &login, &line()?, &version, &update, &auto, &line()?, &quit])?;
 
     TrayIconBuilder::with_id(TRAY_ID)
-        // A template image takes the colour of the menu bar, light or dark.
-        .icon_templated(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+        // Not a template: the colour says how the backups are, and notify::apply changes it with the state.
+        .icon(crate::notify::icon_for(crate::notify::Look::Unknown))
         .tooltip("Vivo")
         .menu(&menu)
         .show_menu_on_left_click(false)

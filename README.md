@@ -3,7 +3,7 @@
 Your [vivo](https://github.com/dantuck/vivo) backups, in the menu bar.
 
 A macOS menu bar app that shows whether backups are healthy and lets you start one. Tauri 2, Svelte 5 and UnoCSS, in the style of Jotlet.
-The icon shows `⚠ 2` when something is wrong and `↻` while a backup runs. Click it for one card per task: the latest backup, each off-site copy and its recovery copy, in vivo's own words. A notification says when a new problem appears.
+The icon is two pages whose front page shows the state: a green check when all is well, an orange `!` and the number of problems when something is wrong, blue dots while a backup runs, a grey `?` when vivo cannot be read. Click it for one card per task: the latest backup, each off-site copy and its recovery copy, in vivo's own words. A notification says when a new problem appears.
 
 It only ever asks `vivo`; it never reads vivo's config, state or backup repositories itself, so it needs a vivo that can say `vivo status --json` (see `../vivo-cli/docs/specs/2026-12-13-status-json-and-tray-design.md`). `launchd` keeps running your schedules whether or not this app is open.
 
