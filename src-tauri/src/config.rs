@@ -25,6 +25,8 @@ pub enum Change {
     AddTask { name: String, folder: String },
     RemoveTask { name: String },
     SetDefault { name: String },
+    PauseTask { name: String },
+    ResumeTask { name: String },
     AddFolder { task: String, path: String },
     RemoveFolder { task: String, path: String },
     ReplaceFolder { task: String, from: String, to: String },
@@ -74,6 +76,8 @@ pub fn arguments(change: &Change, tasks: &[String]) -> Result<Vec<String>, Strin
             Ok(["task", "add", "--name", name, "--dir", word("folder", folder)?].map(String::from).to_vec())
         }
         Change::RemoveTask { name } => Ok(vec!["task".into(), "remove".into(), known(name)?]),
+        Change::PauseTask { name } => Ok(vec!["task".into(), "pause".into(), known(name)?]),
+        Change::ResumeTask { name } => Ok(vec!["task".into(), "resume".into(), known(name)?]),
         Change::SetDefault { name } => Ok(vec!["task".into(), "default".into(), known(name)?]),
         Change::AddFolder { task, path } => Ok(["task", "folder", "add", "--task", &known(task)?, word("folder", path)?].map(String::from).to_vec()),
         Change::ReplaceFolder { task, from, to } => {
@@ -222,6 +226,13 @@ mod tests {
         let c = change(r#"{"kind":"replace_folder","task":"docs","from":"~/A","to":"~/B"}"#);
         assert_eq!(arguments(&c, &tasks()).unwrap(), ["task", "folder", "replace", "--task", "docs", "~/A", "~/B"]);
         assert!(arguments(&change(r#"{"kind":"replace_folder","task":"docs","from":"~/A","to":"-x"}"#), &tasks()).is_err());
+    }
+
+    #[test]
+    fn a_listed_task_can_be_paused_and_resumed() {
+        assert_eq!(arguments(&change(r#"{"kind":"pause_task","name":"docs"}"#), &tasks()).unwrap(), ["task", "pause", "docs"]);
+        assert_eq!(arguments(&change(r#"{"kind":"resume_task","name":"docs"}"#), &tasks()).unwrap(), ["task", "resume", "docs"]);
+        assert!(arguments(&change(r#"{"kind":"pause_task","name":"nope"}"#), &tasks()).is_err());
     }
 
     #[test]

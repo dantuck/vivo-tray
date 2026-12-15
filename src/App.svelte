@@ -137,6 +137,7 @@
     <div class="flex items-center gap-2">
       <h2 class="m-0 text-[13px] font-semibold tracking-tight">{task.name}</h2>
       {#if task.running}<span class="text-[11px] text-accent">running</span>{/if}
+      {#if task.paused}<span class="rounded-full bg-hover px-2 text-[10px] text-warn">paused</span>{/if}
       <span class="flex-1"></span>
       <button class="chip" disabled={busy} onclick={() => backUp(task.name)}>Back up</button>
     </div>
