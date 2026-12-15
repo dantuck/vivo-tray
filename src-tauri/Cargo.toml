@@ -1,0 +1,31 @@
+[package]
+name = "vivo-tray"
+version = "0.1.0"
+description = "Menu bar status for the vivo backup tool"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# A smaller app: whole-program optimisation, no symbols.
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = true
+panic = "abort"
+
+# Stripped build scripts fail to load on recent macOS.
+[profile.release.build-override]
+strip = "none"

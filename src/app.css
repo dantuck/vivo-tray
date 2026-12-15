@@ -1,0 +1,17 @@
+html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; }
+body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+
+/* Follows the system's light or dark setting. */
+:root {
+  color-scheme: light dark;
+  --panel: light-dark(#ffffff, #1b2230);
+  --raised: light-dark(#f4f6f8, #243044);
+  --hover: light-dark(#e8ecf0, #2e3a4e);
+  --line: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
+  --ink: light-dark(#1c1c1c, #f1f1f1);
+  --muted: light-dark(#6b6b6b, #98a2b2);
+  --accent: #2f6fed;
+  --danger: light-dark(#b91c1c, #fca5a5);
+  --ok: light-dark(#15803d, #4ade80);
+  --warn: light-dark(#a65300, #ffa94d);
+}

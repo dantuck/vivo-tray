@@ -1,0 +1,9 @@
+{
+  "identifier": "dev.vivo.tray.dev",
+  "productName": "Vivo Dev",
+  "app": {
+    "security": {
+      "csp": "default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost ws://localhost:1431"
+    }
+  }
+}
