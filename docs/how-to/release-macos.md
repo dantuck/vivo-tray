@@ -24,7 +24,7 @@ Without this, no release can be made that installed copies will accept.
 3. Back up the key and password somewhere safe. Without them, installed copies can never be updated again.
 4. Run `sh scripts/updater-secrets.sh` in your own terminal. It stores the key and password in `secrets/tauri-updater.env`, encrypted with sops to your age key (`~/.config/sops/age/keys.txt`) and the backup key.
 
-`pnpm build-macos` reads that file, so it asks for nothing. The file is committed, encrypted; everything else in `secrets/` is ignored. Never commit the key unencrypted. **Keep this repo private until the key is stored**, and keep the secrets file out of any public copy: anyone with it and either age key can sign updates that every installed copy trusts.
+`pnpm build-macos` reads that file, so it asks for nothing. Unlike Jotlet's, the file is **not committed**: this repository has to be public for installed copies to fetch updates, and anyone with the file and either age key can sign updates that every installed copy trusts. `secrets/` is ignored by git. Back the file up with the key and password, and release from the Mac that has it.
 
 ## Why updating is only in release builds
 

@@ -4,5 +4,5 @@ src-tauri/target
 src-tauri/gen
 .env*
 .DS_Store
-secrets/*
-!secrets/tauri-updater.env
+# The encrypted updater key stays on this Mac (and in your backups), not in git: this repo is meant to be public.
+secrets/
