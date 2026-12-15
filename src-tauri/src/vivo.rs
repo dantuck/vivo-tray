@@ -216,6 +216,20 @@ pub async fn get_status(app: AppHandle, full: bool) -> Result<Value, String> {
     crate::watch::refresh(&app, full).await
 }
 
+/// When the snapshots of a task's local repository were taken, for the panel's history chart. Only a task
+/// the last status listed may be asked for.
+#[tauri::command]
+pub async fn get_snapshots(app: AppHandle, task: String) -> Result<Value, String> {
+    let known = app.state::<Latest>().0.lock().map_err(|e| e.to_string())?.clone();
+    if !valid_task(known.as_ref(), &task) {
+        return Err(format!("{task} is not a task vivo knows."));
+    }
+    let mut command = Command::new(vivo_bin()?);
+    command.args(["snapshots", "--json", "--", &task]).env("PATH", search_path());
+    let output = finish(command, LIGHT).await?;
+    parse_output(&output.stdout, &output.stderr)
+}
+
 #[tauri::command]
 pub fn run_task(app: AppHandle, task: Option<String>) -> Result<(), String> {
     back_up(&app, task.as_deref())

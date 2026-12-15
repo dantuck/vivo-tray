@@ -7,6 +7,7 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-get-status",
+    "allow-get-snapshots",
     "allow-run-task",
     "allow-open-log",
     "allow-get-settings",

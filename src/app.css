@@ -28,3 +28,15 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
 .float { background: var(--float); box-shadow: 0 10px 28px rgb(0 0 0 / 0.35), 0 0 0 1px var(--float-line); }
+
+.chev { display: inline-block; transition: transform 150ms ease; }
+.chev.open { transform: rotate(90deg); }
+.grow { transition: width 400ms ease; }
+.arc { transition: stroke-dasharray 400ms ease; }
+.spin { animation: spin 1.2s linear infinite; }
+.shimmer { animation: slide 1.1s ease-in-out infinite alternate; }
+.reveal { animation: reveal 160ms ease-out; }
+@keyframes spin { to { transform: rotate(270deg); } }
+@keyframes slide { from { margin-left: 0; } to { margin-left: 66%; } }
+@keyframes reveal { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .spin, .shimmer, .reveal, .chev, .grow, .arc { animation: none; transition: none; } }

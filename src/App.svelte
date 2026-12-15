@@ -2,10 +2,13 @@
   import { onMount } from 'svelte';
   import Settings from './Settings.svelte';
   import Notes from './Notes.svelte';
+  import HealthRing from './HealthRing.svelte';
+  import TaskCard from './TaskCard.svelte';
+  import { newestSnapshot, tally } from './lib/insight';
   import { ago, byUrgency, headline, orderTasks, percent, permissionBlocked, recoveryNeedsAttention, remoteName, scheduleLine, setupChecks } from './lib/summary';
   import {
     checkUpdate, getStatus, health, hidePanel, installUpdate, onCheckUpdate, onOpenSettings, onShown, onStatus, onStatusError, onUpdateFound, onUpdateProgress,
-    openLog, openPrivacy, runTask, updateVivo, type Health, type Offer, type Report, type Task, type Verdict,
+    openLog, runTask, updateVivo, type Health, type Offer, type Report, type Task, type Verdict,
   } from './lib/vivo';
 
   let settingsOpen = $state(false);
@@ -23,8 +26,23 @@
   const head = $derived(report ? headline(report) : null);
   const busy = $derived((report?.running.length ?? 0) > 0);
 
-  const colour: Record<Verdict, string> = { ok: 'text-ok', note: 'text-warn', problem: 'text-danger' };
-  const dot = (v: Verdict) => (v === 'ok' ? '●' : v === 'note' ? '◐' : '▲');
+  const counts = $derived(report ? tally(report) : null);
+  const verdicts = $derived<Verdict[]>(report ? report.tasks.flatMap((t) => [...(t.local ? [t.local.verdict] : []), ...t.remotes.map((r) => r.verdict)]) : []);
+  const newest = $derived(report ? newestSnapshot(report) : null);
+  const subline = $derived(
+    !report ? ''
+      : [`${report.tasks.length} ${report.tasks.length === 1 ? 'task' : 'tasks'}`, newest !== null ? `newest snapshot ${ago(now - newest)}` : null].filter(Boolean).join(' · '),
+  );
+
+  // Cards that need a look open themselves; a click, or Expand all, decides the rest.
+  let opened = $state<Record<string, boolean>>({});
+  const needsLook = (t: Task) => t.problems > 0 || t.running || !!t.last_run.warnings.length || t.local?.verdict === 'note' || t.remotes.some((r) => r.verdict !== 'ok');
+  const isOpen = (t: Task) => opened[t.name] ?? needsLook(t);
+  const allOpen = $derived(!!report && report.tasks.every(isOpen));
+  function toggleAll() {
+    if (!report) return;
+    opened = Object.fromEntries(report.tasks.map((t) => [t.name, !allOpen]));
+  }
 
   async function refresh() {
     refreshing = true;
@@ -133,51 +151,20 @@
   });
 </script>
 
-{#snippet taskCard(task: Task)}
-  <section class="card rounded-xl px-3.5 py-3" aria-label={task.name}>
-    <div class="flex items-center gap-2">
-      <h2 class="m-0 text-[13px] font-semibold tracking-tight">{task.name}</h2>
-      {#if task.running}<span class="text-[11px] text-accent">running</span>{/if}
-      {#if task.paused}<span class="rounded-full bg-hover px-2 text-[10px] text-warn">paused</span>{/if}
-      <span class="flex-1"></span>
-      <button class="chip" disabled={busy} onclick={() => backUp(task.name)}>Back up</button>
-    </div>
-    {#if task.local}
-      <p class={`m-0 mt-1 text-xs ${colour[task.local.verdict]}`}>{dot(task.local.verdict)} <span class="text-ink">Latest backup</span> · {task.local.message}</p>
-    {/if}
-    {#each byUrgency(task.remotes) as remote (remote.url)}
-      <p class={`m-0 mt-0.5 text-xs break-words ${colour[remote.verdict]}`}>{dot(remote.verdict)} <span class="text-ink">{remoteName(remote.url)}</span> · {remote.message}</p>
-      {#if recoveryNeedsAttention(remote) && remote.recovery}
-        <p class={`m-0 ml-4 text-xs ${colour[remote.recovery.verdict]}`}>Recovery copy · {remote.recovery.message}</p>
-      {/if}
-    {/each}
-    {#if task.last_run.message}
-      <p class={`m-0 mt-0.5 text-xs ${colour[task.last_run.verdict]}`}>Last run · {task.last_run.message}</p>
-    {/if}
-    {#if permissionBlocked(task)}
-      <div class="mt-1.5 rounded-md border border-line bg-panel px-2 py-1.5 text-xs" role="note">
-        <p class="m-0 text-muted">macOS stopped this backup reading a folder. One started here or on a schedule needs Full Disk Access for the <code>vivo</code> program, and one started from Terminal for Terminal.</p>
-        <button class="chip mt-1.5" onclick={() => openPrivacy().catch((e) => { notice = String(e); })}>Open Privacy settings</button>
-      </div>
-    {/if}
-    {#each task.last_run.warnings as warning}
-      <p class="m-0 mt-0.5 text-xs text-warn">Note · {warning}</p>
-    {/each}
-  </section>
-{/snippet}
-
 {#if settingsOpen}
   <Settings onback={() => { settingsOpen = false; }} />
 {:else}
 <main class="flex h-screen flex-col overflow-hidden rounded-2xl border border-line bg-panel text-ink">
-  <header class="flex items-center gap-2 px-4 pt-4 pb-3">
+  <header class="flex items-center gap-3 px-4 pt-4 pb-3">
     {#if head}
-      <span class={head.tone === 'problem' ? 'text-danger' : head.tone === 'busy' ? 'text-accent' : 'text-ok'} aria-hidden="true">{head.tone === 'problem' ? '▲' : head.tone === 'busy' ? '↻' : '●'}</span>
-      <h1 class="m-0 text-[15px] font-semibold tracking-tight" aria-live="polite">{head.text}</h1>
+      <HealthRing {verdicts} busy={head.tone === 'busy'} label={counts ? `${counts.healthy} of ${counts.total} copies healthy` : ''} />
+      <div class="min-w-0 flex-1">
+        <h1 class="m-0 text-[15px] font-semibold leading-tight tracking-tight" aria-live="polite">{head.text}</h1>
+        <p class="m-0 mt-0.5 truncate text-[11px] text-muted">{subline}</p>
+      </div>
     {:else}
-      <h1 class="m-0 text-sm font-semibold text-muted">{error ? 'Vivo' : 'Reading backup status…'}</h1>
+      <h1 class="m-0 flex-1 text-sm font-semibold text-muted">{error ? 'Vivo' : 'Reading backup status…'}</h1>
     {/if}
-    <span class="flex-1"></span>
     <button class="run" disabled={busy || !report} onclick={() => backUp(null)}>Back up now</button>
   </header>
 
@@ -216,8 +203,21 @@
     {/if}
     {#if notice}<p class="m-0 mb-2 text-xs text-danger" role="alert">{notice}</p>{/if}
     {#if report}
+      {#if report.tasks.length > 1}
+        <div class="mb-1.5 flex items-center justify-between px-1 text-[11px] text-muted">
+          <span>Tasks</span>
+          <button class="cursor-pointer border-0 bg-transparent p-0 text-[11px] text-muted hover:text-ink" onclick={toggleAll}>{allOpen ? 'Collapse all' : 'Expand all'}</button>
+        </div>
+      {/if}
       <div class="flex flex-col gap-2.5">
-        {#each orderTasks(report.tasks) as task (task.name)}{@render taskCard(task)}{/each}
+        {#each orderTasks(report.tasks) as task (task.name)}
+          <TaskCard
+            {task} {report} {now} {busy} open={isOpen(task)}
+            ontoggle={() => { opened[task.name] = !isOpen(task); }}
+            onbackup={() => backUp(task.name)}
+            onnotice={(m) => { notice = m; }}
+          />
+        {/each}
       </div>
     {/if}
   </div>

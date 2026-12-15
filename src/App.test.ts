@@ -57,6 +57,26 @@ describe('the panel', () => {
     expect(cards).toEqual(['filecabinet', 'photos']);
   });
 
+  it('keeps a healthy task folded until opened, then draws its history', async () => {
+    const day = 86400;
+    const now = Math.floor(Date.now() / 1000);
+    const healthy = task('photos', {
+      local: { verdict: 'ok', state: 'fresh', message: 'snapshot taken 2 hours ago', latest_snapshot: { id: 'a', time: now - 7200 } },
+      remotes: [{ url: 'b2:bucket:photos', verdict: 'ok', state: 'synced', message: 'synced 2 hours ago', recovery: null, last_ok_at: now - 7200 }],
+    });
+    reply = (command) => (command === 'get_snapshots'
+      ? { repos: [{ remote: false, error: null, snapshots: [{ id: 'a', time: now - 7200 }, { id: 'b', time: now - 3 * day }] }] }
+      : report({ tasks: [healthy] }));
+    render(App);
+    const toggle = await screen.findByRole('button', { name: /photos/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(/synced 2 hours ago/)).toBeNull();
+    await fireEvent.click(toggle);
+    expect(screen.getByText(/synced 2 hours ago/)).toBeTruthy();
+    expect(await screen.findByText(/2 snapshots kept/)).toBeTruthy();
+    expect(calls.some(([c, a]) => c === 'get_snapshots' && JSON.stringify(a) === '{"task":"photos"}')).toBe(true);
+  });
+
   it('cannot start a second backup while one is running', async () => {
     reply = () => report({ tasks: [task('photos', { running: true })], running: [{ pid: 1, task: 'photos', current: 'photos', started_at: 0 }] });
     render(App);

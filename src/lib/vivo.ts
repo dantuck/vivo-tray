@@ -8,6 +8,7 @@ export interface Local {
   verdict: Verdict;
   state: 'fresh' | 'stale' | 'never' | 'none' | 'unreadable' | 'unchecked';
   message: string;
+  latest_snapshot?: { id: string; time: number } | null;
 }
 export interface Recovery { status: string; verdict: Verdict; message: string }
 export interface Remote {
@@ -16,6 +17,7 @@ export interface Remote {
   state: 'synced' | 'failed' | 'paused' | 'never';
   message: string;
   recovery: Recovery | null;
+  last_ok_at?: number | null;
 }
 export interface RunReport { at: number | null; verdict: Verdict; error: string | null; warnings: string[]; message: string | null }
 export interface Task {
@@ -34,6 +36,7 @@ export interface Report {
   vivo_version: string;
   generated_at: number;
   repos_checked: boolean;
+  max_age_hours?: number;
   ok: boolean;
   problems: number;
   tasks: Task[];
@@ -43,6 +46,9 @@ export interface Report {
 
 /** Asks vivo for its status. A full one reads the backup repositories, so it takes a few seconds. */
 export const getStatus = (full: boolean) => invoke<Report>('get_status', { full });
+/** The snapshots of a task's local repository, for the history chart. */
+export interface SnapshotHistory { repos: Array<{ remote: boolean; error: string | null; snapshots: Array<{ id: string; time: number }> }> }
+export const getSnapshots = (task: string) => invoke<SnapshotHistory>('get_snapshots', { task });
 /** Starts a backup in the background; no task means the default one. */
 export const runTask = (task: string | null) => invoke<void>('run_task', { task });
 export const openLog = () => invoke<void>('open_log');
