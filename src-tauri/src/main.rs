@@ -29,6 +29,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             vivo::get_status,
             vivo::get_snapshots,
+            vivo::verify_task,
             vivo::run_task,
             vivo::open_log,
             config::get_settings,

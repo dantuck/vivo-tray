@@ -19,6 +19,8 @@ const SCHEMA: u64 = 1;
 const LIGHT: Duration = Duration::from_secs(20);
 /// Reading them takes a few seconds for each repository.
 const FULL: Duration = Duration::from_secs(180);
+/// Reading back a sample of a repository's data.
+const VERIFY: Duration = Duration::from_secs(600);
 
 /// The newest status that was read.
 #[derive(Default)]
@@ -230,6 +232,31 @@ pub async fn get_snapshots(app: AppHandle, task: String) -> Result<Value, String
     parse_output(&output.stdout, &output.stderr)
 }
 
+/// The last line anything printed: for `vivo verify` that is its verdict ("All 1 repository is verified.").
+fn last_line(bytes: &[u8]) -> Option<String> {
+    String::from_utf8_lossy(bytes).lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string)
+}
+
+/// Reads back a sample of a task's local repository (`vivo verify`) and says what it found. It locks the
+/// repository, so it never starts while a backup runs.
+#[tauri::command]
+pub async fn verify_task(app: AppHandle, task: String) -> Result<String, String> {
+    let known = app.state::<Latest>().0.lock().map_err(|e| e.to_string())?.clone();
+    if known.as_ref().is_some_and(is_running) {
+        return Err("A backup is running. Verify once it has finished.".to_string());
+    }
+    if !valid_task(known.as_ref(), &task) {
+        return Err(format!("{task} is not one of your backup tasks."));
+    }
+    let mut command = Command::new(vivo_bin()?);
+    command.args(["verify", "--", &task]).env("PATH", search_path());
+    let output = finish(command, VERIFY).await?;
+    if output.status.success() {
+        return Ok(last_line(&output.stdout).unwrap_or_else(|| "Verified.".to_string()));
+    }
+    Err(last_line(&output.stderr).or_else(|| last_line(&output.stdout)).unwrap_or_else(|| "vivo could not verify the repository.".to_string()))
+}
+
 #[tauri::command]
 pub fn run_task(app: AppHandle, task: Option<String>) -> Result<(), String> {
     back_up(&app, task.as_deref())
@@ -317,6 +344,12 @@ mod tests {
         assert_eq!(scheduled_unit(&report, Some("docs")), None, "cron is not launchd");
         assert_eq!(scheduled_unit(&json!({ "schedules": [] }), None), None);
         assert_eq!(scheduled_unit(&json!({}), None), None);
+    }
+
+    #[test]
+    fn a_verification_is_summed_up_by_its_last_line() {
+        assert_eq!(last_line(b"checking\nno errors were found\n\nAll 1 repository is verified.\n\n").as_deref(), Some("All 1 repository is verified."));
+        assert_eq!(last_line(b"  \n"), None);
     }
 
     #[test]

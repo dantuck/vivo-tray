@@ -8,6 +8,7 @@
     "core:event:allow-unlisten",
     "allow-get-status",
     "allow-get-snapshots",
+    "allow-verify-task",
     "allow-run-task",
     "allow-open-log",
     "allow-get-settings",

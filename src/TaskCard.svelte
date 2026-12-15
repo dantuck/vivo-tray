@@ -3,7 +3,7 @@
   import Meter from './Meter.svelte';
   import { ageCaption, describeNext, freshness, intervalHours, lastChecked, nextRun, remoteBehind, scheduleFor, taskFreshness } from './lib/insight';
   import { ago, byUrgency, permissionBlocked, recoveryNeedsAttention, remoteName } from './lib/summary';
-  import { openPrivacy, type Report, type SnapshotHistory, type Task, type Verdict } from './lib/vivo';
+  import { openPrivacy, verifyTask, type Report, type SnapshotHistory, type Task, type Verdict } from './lib/vivo';
 
   let { task, report, now, busy, open, history, ontoggle, onbackup, onnotice }: {
     task: Task; report: Report; now: number; busy: boolean; open: boolean; history: SnapshotHistory | null;
@@ -33,6 +33,20 @@
     task.running ? summary : next !== null ? `${summary} · next ${describeNext(next, now).split(' · ')[0]}` : `${summary} · ${places} ${places === 1 ? 'copy' : 'copies'}`,
   );
 
+
+  // A verification does not change what vivo records, so what it found is kept here and shown in its place.
+  let verifying = $state(false);
+  let verified = $state<{ at: number; ok: boolean; message: string } | null>(null);
+  async function verify() {
+    verifying = true;
+    try {
+      verified = { at: Date.now() / 1000, ok: true, message: await verifyTask(task.name) };
+    } catch (e) {
+      verified = { at: Date.now() / 1000, ok: false, message: String(e) };
+    } finally {
+      verifying = false;
+    }
+  }
 </script>
 
 <section class="card rounded-xl" id={`task-${task.name}`} aria-label={task.name}>
@@ -71,12 +85,19 @@
           {/if}
         </div>
       {/each}
-      {#if next !== null || checked}
-        <dl class="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-          {#if next !== null}<dt class="text-muted">Next backup</dt><dd class="m-0">{describeNext(next, now)}{#if schedule?.via}<span class="text-muted"> · runs with {schedule.via}</span>{/if}</dd>{/if}
-          {#if checked}<dt class="text-muted">Integrity checked</dt><dd class={`m-0 ${checked.verdict === 'ok' ? '' : 'text-warn'}`}>{ago(now - checked.at)}</dd>{/if}
-        </dl>
-      {/if}
+      <dl class="m-0 mt-2 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-0.5 text-xs">
+        {#if next !== null}<dt class="text-muted">Next backup</dt><dd class="m-0">{describeNext(next, now)}{#if schedule?.via}<span class="text-muted"> · runs with {schedule.via}</span>{/if}</dd>{/if}
+        <dt class="text-muted">Integrity</dt>
+        <dd class="m-0 flex items-center gap-2">
+          <span class={`min-w-0 flex-1 break-words ${verifying ? 'text-accent' : verified ? (verified.ok ? 'text-ok' : 'text-danger') : checked?.verdict === 'note' ? 'text-warn' : ''}`} role="status">
+            {#if verifying}Verifying…
+            {:else if verified}{verified.ok ? `Verified ${ago(now - verified.at)}` : 'Verification failed'} · {verified.message}
+            {:else if checked}Checked {ago(now - checked.at)}
+            {:else}<span class="text-muted">Not recorded yet</span>{/if}
+          </span>
+          <button class="chip" disabled={busy || verifying} onclick={verify} title="Reads back a sample of this task's local backup to confirm it is intact">{verifying ? 'Verifying…' : 'Verify now'}</button>
+        </dd>
+      </dl>
       {#if task.last_run.message}
         <p class={`m-0 mt-1.5 text-xs ${colour[task.last_run.verdict]}`}>Last run · {task.last_run.message}</p>
       {/if}

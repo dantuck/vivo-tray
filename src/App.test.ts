@@ -77,6 +77,29 @@ describe('the panel', () => {
     expect(calls.some(([c, a]) => c === 'get_snapshots' && JSON.stringify(a) === '{"task":"photos"}')).toBe(true);
   });
 
+  it('verifies a task on request and shows what vivo found', async () => {
+    reply = (command) => (command === 'verify_task' ? 'All 1 repository is verified.' : command === 'get_snapshots' ? { repos: [] } : report());
+    render(App);
+    const card = await screen.findByRole('region', { name: 'photos' });
+    await fireEvent.click(within(card).getByRole('button', { name: /photos/ }));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Verify now' }));
+    expect(await within(card).findByText(/Verified just now · All 1 repository is verified\./)).toBeTruthy();
+    expect(calls.filter(([c]) => c === 'verify_task').map(([, a]) => a)).toEqual([{ task: 'photos' }]);
+  });
+
+  it('says so when a verification finds a problem, and cannot start while a backup runs', async () => {
+    reply = (command) => (command === 'verify_task' ? new Error('pack abc is damaged') : command === 'get_snapshots' ? { repos: [] } : report());
+    render(App);
+    const card = await screen.findByRole('region', { name: 'photos' });
+    await fireEvent.click(within(card).getByRole('button', { name: /photos/ }));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Verify now' }));
+    expect(await within(card).findByText(/Verification failed · pack abc is damaged/)).toBeTruthy();
+    cleanup();
+    reply = () => report({ tasks: [task('photos', { running: true })], running: [{ pid: 1, task: 'photos', current: 'photos', started_at: 0 }] });
+    render(App);
+    expect((await screen.findByRole('button', { name: 'Verify now' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('cannot start a second backup while one is running', async () => {
     reply = () => report({ tasks: [task('photos', { running: true })], running: [{ pid: 1, task: 'photos', current: 'photos', started_at: 0 }] });
     render(App);
