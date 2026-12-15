@@ -3,6 +3,11 @@
 <!-- Newest first. scripts/release.mjs reads this: "## x.y.z - YYYY-MM-DD", then "### Heading" and one "- item" per line.
      Write for people who use Vivo, not for developers. `backticks` are the only formatting. -->
 
+## 0.3.1 - 2026-12-15
+
+### Better
+- In System Settings, under Login Items & Extensions, Vivo now appears as Vivo with its own icon, instead of under the developer's name with a blank icon. An existing entry is fixed the next time Vivo starts.
+
 ## 0.3.0 - 2026-12-15
 
 ### New
