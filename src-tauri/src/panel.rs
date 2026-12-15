@@ -32,6 +32,7 @@ pub struct Panel(Mutex<Option<Instant>>);
 
 pub fn init(app: &mut App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Vivo", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let backup = MenuItem::with_id(app, "backup", "Back up now", true, None::<&str>)?;
     let log = MenuItem::with_id(app, "log", "Open log", true, None::<&str>)?;
     // Off in development: it would register the throwaway debug build.
@@ -43,7 +44,7 @@ pub fn init(app: &mut App) -> tauri::Result<()> {
     let auto = CheckMenuItem::with_id(app, "auto-update", "Check for updates automatically", true, crate::update::automatic(app.handle()), None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Vivo", true, Some("Cmd+Q"))?;
     let line = || PredefinedMenuItem::separator(app);
-    let menu = Menu::with_items(app, &[&open, &backup, &log, &line()?, &login, &line()?, &version, &update, &auto, &line()?, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &settings, &backup, &log, &line()?, &login, &line()?, &version, &update, &auto, &line()?, &quit])?;
 
     TrayIconBuilder::with_id(TRAY_ID)
         // Not a template: the colour says how the backups are, and notify::apply changes it with the state.
@@ -53,6 +54,10 @@ pub fn init(app: &mut App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| match event.id.as_ref() {
             "open" => show(app, None),
+            "settings" => {
+                show(app, None);
+                let _ = app.emit("open-settings", ());
+            }
             "backup" => {
                 if let Err(e) = crate::vivo::back_up(app, None) {
                     notify::send(app, "Could not start the backup", &e);

@@ -140,3 +140,123 @@ describe('the panel', () => {
     expect(calls.some(([c]) => c === 'install_update')).toBe(true);
   });
 });
+
+describe('the settings screen', () => {
+  const settings = {
+    schema: 1, default_task: 'photos', credential_profiles: ['aws'],
+    tasks: [{ name: 'photos', description: null, has_backup: true, repo: '/r', folders: ['$HOME/Pictures'], exclude: [], schedule: 'daily 03:00', remotes: [], calls: [] }],
+  };
+
+  async function open() {
+    reply = (command, args) =>
+      command === 'get_settings' ? settings
+        : command === 'change_config' ? 'ok'
+        : command === 'suggest_folders' ? ((args as { input: string }).input.startsWith('~/No') ? ['~/Notes/', '~/Novels/'] : [])
+        : report();
+    render(App);
+    const button = await screen.findByRole('button', { name: 'Settings' });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(button);
+    await fireEvent.click(await screen.findByText('photos'));
+  }
+
+  it('shows a task\'s folders and schedule', async () => {
+    await open();
+    expect(screen.getByText('~/Pictures')).toBeTruthy();
+    expect(screen.getByText('1 folder · Every day at 03:00')).toBeTruthy();
+  });
+
+  it('adds a folder by asking vivo to', async () => {
+    await open();
+    await fireEvent.input(screen.getByLabelText('Folder to add'), { target: { value: '~/Notes' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'add_folder', task: 'photos', path: '~/Notes' } }]));
+  });
+
+  it('asks before removing a task', async () => {
+    await open();
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove task' }));
+    expect(calls.some(([c]) => c === 'change_config')).toBe(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Yes, remove it' }));
+    await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'remove_task', name: 'photos' } }]));
+  });
+
+  it('offers folders as a path is typed, and a pick or Tab fills it in', async () => {
+    await open();
+    const input = screen.getByLabelText('Folder to add') as HTMLInputElement;
+    await fireEvent.focus(input);
+    await fireEvent.input(input, { target: { value: '~/No' } });
+    expect(await screen.findByRole('option', { name: '~/Notes/' })).toBeTruthy();
+    await fireEvent.mouseDown(screen.getByRole('option', { name: '~/Novels/' }));
+    expect(input.value).toBe('~/Novels/');
+    // Tab takes the first one on offer.
+    await fireEvent.input(input, { target: { value: '~/No' } });
+    await screen.findByRole('option', { name: '~/Notes/' });
+    await fireEvent.keyDown(input, { key: 'Tab' });
+    expect(input.value).toBe('~/Notes/');
+  });
+
+  it('makes another task the default', async () => {
+    reply = (command) => (command === 'get_settings'
+      ? { ...settings, default_task: 'docs', tasks: [...settings.tasks, { ...settings.tasks[0], name: 'docs' }] }
+      : command === 'change_config' ? 'ok' : report());
+    render(App);
+    const button = await screen.findByRole('button', { name: 'Settings' });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(button);
+    await fireEvent.click(await screen.findByText('photos'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Make default' }));
+    await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'set_default', name: 'photos' } }]));
+  });
+
+  it('changes a folder in place', async () => {
+    await open();
+    await fireEvent.click(screen.getByRole('button', { name: 'Change $HOME/Pictures' }));
+    const input = screen.getByLabelText('New path for $HOME/Pictures') as HTMLInputElement;
+    expect(input.value).toBe('$HOME/Pictures');
+    await fireEvent.input(input, { target: { value: '$HOME/Photos' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'replace_folder', task: 'photos', from: '$HOME/Pictures', to: '$HOME/Photos' } }]));
+  });
+
+  it('says what it did', async () => {
+    await open();
+    await fireEvent.input(screen.getByLabelText('Folder to add'), { target: { value: '~/Notes' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('✓ Now backing up Notes')).toBeTruthy();
+  });
+
+  it('will not take a time or remote address that vivo would refuse', async () => {
+    await open();
+    await fireEvent.input(screen.getByLabelText('Time'), { target: { value: '25:00' } });
+    expect(screen.getByText('Use 24-hour time, like 03:00.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Update' }) as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.input(screen.getByLabelText('Address of the remote'), { target: { value: 'ftp://x' } });
+    expect(screen.getByText(/Start with rustfs:, s3: or b2:/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Add remote' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('offers to undo removing a folder, and puts it back', async () => {
+    await open();
+    await fireEvent.click(screen.getByRole('button', { name: 'Stop backing up $HOME/Pictures' }));
+    expect(await screen.findByText('✓ Stopped backing up Pictures')).toBeTruthy();
+    // Nothing asked for confirmation first.
+    await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'add_folder', task: 'photos', path: '$HOME/Pictures' } }]));
+  });
+
+  it('undoes removing an off-site copy with the same credentials', async () => {
+    const remote = { url: 'rustfs:https://h/b', credentials: 'aws' };
+    reply = (command) => (command === 'get_settings'
+      ? { ...settings, tasks: [{ ...settings.tasks[0], remotes: [remote] }] }
+      : command === 'change_config' ? 'ok' : report());
+    render(App);
+    const button = await screen.findByRole('button', { name: 'Settings' });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(button);
+    await fireEvent.click(await screen.findByText('photos'));
+    await fireEvent.click(screen.getByRole('button', { name: `Remove ${remote.url}` }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'add_remote', task: 'photos', ...remote } }]));
+  });
+});

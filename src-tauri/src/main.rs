@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod config;
 mod notify;
 mod panel;
 mod setup;
@@ -29,6 +30,10 @@ fn main() {
             vivo::get_status,
             vivo::run_task,
             vivo::open_log,
+            config::get_settings,
+            config::change_config,
+            config::choose_folder,
+            config::suggest_folders,
             panel::hide,
             setup::health,
             setup::update_vivo,

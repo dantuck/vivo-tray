@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Settings from './Settings.svelte';
   import { ago, byUrgency, headline, orderTasks, percent, permissionBlocked, recoveryNeedsAttention, remoteName, scheduleLine, setupChecks } from './lib/summary';
   import {
-    checkUpdate, getStatus, health, hidePanel, installUpdate, onCheckUpdate, onShown, onStatus, onStatusError, onUpdateFound, onUpdateProgress,
+    checkUpdate, getStatus, health, hidePanel, installUpdate, onCheckUpdate, onOpenSettings, onShown, onStatus, onStatusError, onUpdateFound, onUpdateProgress,
     openLog, openPrivacy, runTask, updateVivo, type Health, type Offer, type Report, type Task, type Verdict,
   } from './lib/vivo';
 
+  let settingsOpen = $state(false);
   let report = $state<Report | null>(null);
   let error = $state<string | null>(null);
   let refreshing = $state(false);
@@ -110,6 +112,7 @@
     const stops = [
       onStatus((r) => { report = r; error = null; setup = null; }),
       onStatusError((m) => { error = m; void explain(); }),
+      onOpenSettings(() => { settingsOpen = true; }),
       onShown(() => { now = Date.now() / 1000; }),
       onUpdateFound(() => void lookForUpdate(false)),
       onCheckUpdate(() => void lookForUpdate(true)),
@@ -130,9 +133,9 @@
 </script>
 
 {#snippet taskCard(task: Task)}
-  <section class="rounded-lg border border-line bg-raised px-3 py-2" aria-label={task.name}>
+  <section class="card rounded-xl px-3.5 py-3" aria-label={task.name}>
     <div class="flex items-center gap-2">
-      <h2 class="m-0 text-[13px] font-semibold">{task.name}</h2>
+      <h2 class="m-0 text-[13px] font-semibold tracking-tight">{task.name}</h2>
       {#if task.running}<span class="text-[11px] text-accent">running</span>{/if}
       <span class="flex-1"></span>
       <button class="chip" disabled={busy} onclick={() => backUp(task.name)}>Back up</button>
@@ -161,11 +164,14 @@
   </section>
 {/snippet}
 
-<main class="flex h-screen flex-col overflow-hidden rounded-xl border border-line bg-panel text-ink">
-  <header class="flex items-center gap-2 px-3 pt-3 pb-2">
+{#if settingsOpen}
+  <Settings onback={() => { settingsOpen = false; }} />
+{:else}
+<main class="flex h-screen flex-col overflow-hidden rounded-2xl border border-line bg-panel text-ink">
+  <header class="flex items-center gap-2 px-4 pt-4 pb-3">
     {#if head}
       <span class={head.tone === 'problem' ? 'text-danger' : head.tone === 'busy' ? 'text-accent' : 'text-ok'} aria-hidden="true">{head.tone === 'problem' ? '▲' : head.tone === 'busy' ? '↻' : '●'}</span>
-      <h1 class="m-0 text-sm font-semibold" aria-live="polite">{head.text}</h1>
+      <h1 class="m-0 text-[15px] font-semibold tracking-tight" aria-live="polite">{head.text}</h1>
     {:else}
       <h1 class="m-0 text-sm font-semibold text-muted">{error ? 'Vivo' : 'Reading backup status…'}</h1>
     {/if}
@@ -173,16 +179,16 @@
     <button class="run" disabled={busy || !report} onclick={() => backUp(null)}>Back up now</button>
   </header>
 
-  <div class="flex-1 overflow-y-auto px-3 pb-2">
+  <div class="flex-1 overflow-y-auto px-3.5 pb-3">
     {#if offer}
-      <div class="mb-2 rounded-lg border border-accent bg-raised px-3 py-2 text-xs" role="status">
+      <div class="mb-2 card rounded-xl px-3.5 py-3 text-xs ring-1 ring-accent" role="status">
         <p class="m-0 font-semibold">Vivo {offer.version} is available</p>
         {#if offer.notes}<p class="m-0 mt-1 whitespace-pre-line break-words text-muted">{offer.notes}</p>{/if}
         <button class="run mt-2" disabled={working !== null} onclick={install}>{working ?? 'Install and restart'}{progress ? ` ${progress}` : ''}</button>
       </div>
     {/if}
     {#if error}
-      <div class="rounded-lg border border-line bg-raised px-3 py-2 text-xs" role="alert">
+      <div class="card rounded-xl px-3.5 py-3 text-xs" role="alert">
         {#if setup}
           <p class="m-0 font-semibold">Set up vivo</p>
           <ul class="m-0 mt-1 list-none p-0">
@@ -208,17 +214,19 @@
     {/if}
     {#if notice}<p class="m-0 mb-2 text-xs text-danger" role="alert">{notice}</p>{/if}
     {#if report}
-      <div class="flex flex-col gap-2">
+      <div class="flex flex-col gap-2.5">
         {#each orderTasks(report.tasks) as task (task.name)}{@render taskCard(task)}{/each}
       </div>
     {/if}
   </div>
 
-  <footer class="flex items-center gap-2 border-t border-line px-3 py-2 text-[11px] text-muted">
+  <footer class="flex items-center gap-1.5 border-t border-line px-4 py-2.5 text-[11px] text-muted">
     <span class="min-w-0 flex-1 truncate" title={report ? scheduleLine(report) : ''}>
       {#if report}{scheduleLine(report)} · updated {ago(now - report.generated_at)}{/if}
     </span>
+    <button class="chip" disabled={!report} onclick={() => { settingsOpen = true; }}>Settings</button>
     <button class="chip" onclick={showLog}>Log</button>
     <button class="chip" disabled={refreshing} onclick={refresh}>{refreshing ? 'Reading…' : 'Refresh'}</button>
   </footer>
 </main>
+{/if}

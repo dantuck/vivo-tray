@@ -72,3 +72,40 @@ export const onStatus = (handle: (report: Report) => void): Promise<UnlistenFn> 
 export const onStatusError = (handle: (message: string) => void): Promise<UnlistenFn> =>
   listen<string>('status-error', (event) => handle(event.payload));
 export const onShown = (handle: () => void): Promise<UnlistenFn> => listen('shown', handle);
+
+/** `vivo config show --json` (schema 1): what the configuration screens edit. */
+export interface RemoteSetting { url: string; credentials: string }
+export interface TaskSetting {
+  name: string;
+  description: string | null;
+  has_backup: boolean;
+  repo: string | null;
+  folders: string[];
+  exclude: string[];
+  schedule: string | null;
+  remotes: RemoteSetting[];
+  calls: string[];
+}
+export interface Settings { schema: 1; default_task: string; tasks: TaskSetting[]; credential_profiles: string[] | null }
+
+/** One change to the configuration; vivo makes it and says what it did. */
+export type Change =
+  | { kind: 'add_task'; name: string; folder: string }
+  | { kind: 'remove_task'; name: string }
+  | { kind: 'set_default'; name: string }
+  | { kind: 'add_folder'; task: string; path: string }
+  | { kind: 'remove_folder'; task: string; path: string }
+  | { kind: 'replace_folder'; task: string; from: string; to: string }
+  | { kind: 'set_schedule'; task: string; at: string | null; weekly: string | null }
+  | { kind: 'add_remote'; task: string; url: string; credentials: string }
+  | { kind: 'remove_remote'; task: string; url: string };
+
+export const getSettings = () => invoke<Settings>('get_settings');
+export const changeConfig = (change: Change) => invoke<string>('change_config', { change });
+/** Asks macOS for a folder; null when cancelled. */
+export const chooseFolder = () => invoke<string | null>('choose_folder');
+
+/** Folders that start with what has been typed. */
+export const suggestFolders = (input: string) => invoke<string[]>('suggest_folders', { input });
+/** The menu's "Settings…". */
+export const onOpenSettings = (handle: () => void): Promise<UnlistenFn> => listen('open-settings', handle);
