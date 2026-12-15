@@ -12,7 +12,11 @@ export default defineConfig({
     },
   },
   shortcuts: {
-    chip: 'rounded-md border border-line bg-transparent px-2.5 py-1 text-xs text-ink cursor-pointer hover:bg-hover disabled:opacity-40 disabled:cursor-default',
-    run: 'shrink-0 rounded-md border-0 bg-accent px-3 py-1 text-xs font-semibold text-white cursor-pointer disabled:opacity-40 disabled:cursor-default',
+    chip: 'rounded-full border-0 bg-hover px-3 py-1 text-xs font-medium text-ink cursor-pointer hover:bg-line disabled:opacity-40 disabled:cursor-default',
+    run: 'shrink-0 rounded-full border-0 bg-accent px-3.5 py-1 text-xs font-semibold text-white cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-default',
+    field: 'min-w-0 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs text-ink',
+    heading: 'm-0 mt-3 mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted',
+    row: 'flex items-center gap-2 rounded-lg bg-panel px-2.5 py-1.5 text-xs',
+    quiet: 'shrink-0 h-5 w-5 rounded-full border-0 bg-transparent p-0 text-sm leading-none text-muted cursor-pointer hover:bg-hover hover:text-danger disabled:opacity-40',
   },
 });
