@@ -24,6 +24,11 @@
   let asked = 0;
 
   const listId = `paths-${Math.random().toString(36).slice(2, 8)}`;
+  // A field that was emptied (after Add, say) has nothing to complete.
+  $effect(() => {
+    if (!value.trim()) suggestions = [];
+  });
+
   const shown = $derived(focused && suggestions.length > 0);
 
   function lookUp() {
@@ -105,7 +110,7 @@
     {#if browse}<button class="chip" type="button" onclick={choose}>Choose…</button>{/if}
   </div>
   {#if shown}
-    <ul id={listId} class="card absolute inset-x-0 top-full z-20 m-0 mt-1 max-h-36 list-none overflow-y-auto rounded-lg p-1" role="listbox" aria-label="Folders">
+    <ul id={listId} class="float absolute inset-x-0 top-full z-20 m-0 mt-1 max-h-36 list-none overflow-y-auto rounded-lg p-1" role="listbox" aria-label="Folders">
       {#each suggestions as path, i (path)}
         <!-- mousedown, not click: the input would lose focus first and close the list. -->
         <li

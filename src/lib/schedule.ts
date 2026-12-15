@@ -1,4 +1,6 @@
 export const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+const names: Record<string, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
+export const dayName = (day: string) => names[day] ?? day;
 
 /** Splits vivo's `daily 03:00` / `weekly mon 03:00` into the pieces the form edits. */
 export function parseSchedule(when: string | null): { at: string; weekly: string } {
@@ -10,5 +12,5 @@ export function parseSchedule(when: string | null): { at: string; weekly: string
 export const describeSchedule = (when: string | null) => {
   if (!when) return 'Not scheduled';
   const { at, weekly } = parseSchedule(when);
-  return weekly ? `Every ${weekly} at ${at}` : `Every day at ${at}`;
+  return weekly ? `Every ${dayName(weekly)} at ${at}` : `Every day at ${at}`;
 };
