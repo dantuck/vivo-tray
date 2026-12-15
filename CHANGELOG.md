@@ -3,6 +3,11 @@
 <!-- Newest first. scripts/release.mjs reads this: "## x.y.z - YYYY-MM-DD", then "### Heading" and one "- item" per line.
      Write for people who use Vivo, not for developers. `backticks` are the only formatting. -->
 
+## 0.2.1 - 2026-12-15
+
+### Better
+- The notes in an update offer now read properly, with headings, bullet points, `code` and **bold**, instead of showing the raw markup.
+
 ## 0.2.0 - 2026-12-15
 
 ### New
