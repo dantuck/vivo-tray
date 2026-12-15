@@ -40,3 +40,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 @keyframes slide { from { margin-left: 0; } to { margin-left: 66%; } }
 @keyframes reveal { from { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .spin, .shimmer, .reveal, .chev, .grow, .arc { animation: none; transition: none; } }
+.pulse { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

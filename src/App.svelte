@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Settings from './Settings.svelte';
   import Notes from './Notes.svelte';
   import HealthRing, { type Arc } from './HealthRing.svelte';
   import TaskCard from './TaskCard.svelte';
-  import { newestSnapshot, tally } from './lib/insight';
-  import { ago, byUrgency, headline, orderTasks, percent, permissionBlocked, recoveryNeedsAttention, remoteName, scheduleLine, setupChecks } from './lib/summary';
+  import Protection from './Protection.svelte';
+  import { newestSnapshot, scheduleFor, tally } from './lib/insight';
+  import { ago, elapsed, headline, orderTasks, percent, permissionBlocked, recoveryNeedsAttention, remoteName, scheduleLine, setupChecks } from './lib/summary';
   import {
-    checkUpdate, getStatus, health, hidePanel, installUpdate, onCheckUpdate, onOpenSettings, onShown, onStatus, onStatusError, onUpdateFound, onUpdateProgress,
-    openLog, runTask, updateVivo, type Health, type Offer, type Report, type Task, type Verdict,
+    checkUpdate, getSnapshots, getStatus, health, hidePanel, installUpdate, onCheckUpdate, onOpenSettings, onShown, onStatus, onStatusError, onUpdateFound, onUpdateProgress,
+    openLog, runTask, updateVivo, type Health, type Offer, type Report, type SnapshotHistory, type Task, type Verdict,
   } from './lib/vivo';
 
   let settingsOpen = $state(false);
@@ -30,8 +31,8 @@
   const arcs = $derived<Arc[]>(
     report
       ? report.tasks.flatMap((t) => [
-          ...(t.local ? [{ verdict: t.local.verdict, label: `${t.name} · latest backup · ${t.local.message}` }] : []),
-          ...t.remotes.map((r) => ({ verdict: r.verdict, label: `${t.name} · ${remoteName(r.url)} · ${r.message}` })),
+          ...(t.local ? [{ verdict: t.local.verdict, label: `${t.name} · latest backup · ${t.local.message}`, task: t.name }] : []),
+          ...t.remotes.map((r) => ({ verdict: r.verdict, label: `${t.name} · ${remoteName(r.url)} · ${r.message}`, task: t.name })),
         ])
       : [],
   );
@@ -39,8 +40,33 @@
   const newest = $derived(report ? newestSnapshot(report) : null);
   const subline = $derived(
     !report ? ''
+      : report.running[0] ? `Running for ${elapsed(now - report.running[0].started_at)}`
       : [`${report.tasks.length} ${report.tasks.length === 1 ? 'task' : 'tasks'}`, newest !== null ? `newest snapshot ${ago(now - newest)}` : null].filter(Boolean).join(' · '),
   );
+
+  // Each task's snapshot history feeds both its chart and the week grid, so it is read once, here, whenever a full
+  // read shows a newer snapshot.
+  let histories = $state<Record<string, SnapshotHistory>>({});
+  const seen: Record<string, string> = {};
+  $effect(() => {
+    if (!report?.repos_checked) return;
+    for (const t of report.tasks) {
+      const key = `${t.local?.latest_snapshot?.time ?? ''}`;
+      if (seen[t.name] === key) continue;
+      seen[t.name] = key;
+      getSnapshots(t.name)
+        .then((h) => { if (Array.isArray(h?.repos)) histories[t.name] = h; })
+        .catch(() => { delete seen[t.name]; });
+    }
+  });
+  const rows = $derived(report ? report.tasks.map((t) => ({ name: t.name, history: histories[t.name] ?? null, when: t.paused ? null : (scheduleFor(report!, t)?.when ?? null) })) : []);
+
+  /** Opens a task's card and brings it into view. */
+  async function pick(name: string) {
+    opened[name] = true;
+    await tick();
+    document.getElementById(`task-${name}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
 
   // Cards that need a look open themselves; a click, or Expand all, decides the rest.
   let opened = $state<Record<string, boolean>>({});
@@ -135,6 +161,12 @@
     }
   }
 
+  // Ticks so "updated 2 minutes ago" stays true, and a running backup's clock moves.
+  $effect(() => {
+    const clock = setInterval(() => { now = Date.now() / 1000; }, busy ? 1000 : 20_000);
+    return () => clearInterval(clock);
+  });
+
   onMount(() => {
     const stops = [
       onStatus((r) => { report = r; error = null; setup = null; }),
@@ -148,11 +180,9 @@
     void lookForUpdate(false);
     // The first report may already be waiting.
     getStatus(false).then((r) => { report ??= r; }).catch((e) => { error ??= String(e); void explain(); });
-    const clock = setInterval(() => { now = Date.now() / 1000; }, 20_000);
     const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') void hidePanel(); };
     window.addEventListener('keydown', escape);
     return () => {
-      clearInterval(clock);
       window.removeEventListener('keydown', escape);
       stops.forEach((stop) => void stop.then((f) => f()));
     };
@@ -165,7 +195,7 @@
 <main class="flex h-screen flex-col overflow-hidden rounded-2xl border border-line bg-panel text-ink">
   <header class="flex items-center gap-3 px-4 pt-4 pb-3">
     {#if head}
-      <HealthRing {arcs} onhover={(l) => { pointed = l; }} busy={head.tone === 'busy'} label={counts ? `${counts.healthy} of ${counts.total} copies healthy` : ''} />
+      <HealthRing {arcs} onhover={(l) => { pointed = l; }} onpick={(t) => void pick(t)} busy={head.tone === 'busy'} label={counts ? `${counts.healthy} of ${counts.total} copies healthy` : ''} />
       <div class="min-w-0 flex-1">
         <h1 class="m-0 text-[15px] font-semibold leading-tight tracking-tight" aria-live="polite">{head.text}</h1>
         <p class="m-0 mt-0.5 truncate text-[11px] text-muted" title={pointed ?? subline}>{pointed ?? subline}</p>
@@ -210,7 +240,15 @@
       </div>
     {/if}
     {#if notice}<p class="m-0 mb-2 text-xs text-danger" role="alert">{notice}</p>{/if}
+    {#if !report && !error}
+      <div class="flex flex-col gap-2.5" aria-hidden="true">
+        {#each [0, 1, 2] as i (i)}
+          <div class="card h-[74px] rounded-xl pulse"></div>
+        {/each}
+      </div>
+    {/if}
     {#if report}
+      <Protection {rows} {now} limit={report.max_age_hours ?? 48} onpick={(n) => void pick(n)} />
       {#if report.tasks.length > 1}
         <div class="mb-1.5 flex items-center justify-between px-1 text-[11px] text-muted">
           <span>Tasks</span>
@@ -220,7 +258,7 @@
       <div class="flex flex-col gap-2.5">
         {#each orderTasks(report.tasks) as task (task.name)}
           <TaskCard
-            {task} {report} {now} {busy} open={isOpen(task)}
+            {task} {report} {now} {busy} open={isOpen(task)} history={histories[task.name] ?? null}
             ontoggle={() => { opened[task.name] = !isOpen(task); }}
             onbackup={() => backUp(task.name)}
             onnotice={(m) => { notice = m; }}

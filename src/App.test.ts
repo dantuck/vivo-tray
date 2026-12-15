@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Report, Task } from './lib/vivo';
 
@@ -40,7 +40,7 @@ describe('the panel', () => {
     reply = () => report();
     render(App);
     expect(await screen.findByText('All backups are healthy')).toBeTruthy();
-    expect(screen.getByText('photos')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'photos' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Back up now' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -68,7 +68,7 @@ describe('the panel', () => {
       ? { repos: [{ remote: false, error: null, snapshots: [{ id: 'a', time: now - 7200 }, { id: 'b', time: now - 3 * day }] }] }
       : report({ tasks: [healthy] }));
     render(App);
-    const toggle = await screen.findByRole('button', { name: /photos/ });
+    const toggle = within(await screen.findByRole('region', { name: 'photos' })).getByRole('button', { name: /photos/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText(/synced 2 hours ago/)).toBeNull();
     await fireEvent.click(toggle);
@@ -88,7 +88,7 @@ describe('the panel', () => {
   it('starts the named task, or the default one', async () => {
     reply = (command) => (command === 'get_status' ? report() : undefined);
     render(App);
-    await screen.findByText('photos');
+    await screen.findByRole('region', { name: 'photos' });
     await fireEvent.click(screen.getByRole('button', { name: 'Back up' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Back up now' }));
     expect(calls.filter(([c]) => c === 'run_task').map(([, args]) => args)).toEqual([{ task: 'photos' }, { task: null }]);
@@ -105,7 +105,7 @@ describe('the panel', () => {
   it('shows why a backup could not be started', async () => {
     reply = (command) => (command === 'run_task' ? new Error('A backup is already running.') : report());
     render(App);
-    await screen.findByText('photos');
+    await screen.findByRole('region', { name: 'photos' });
     await fireEvent.click(screen.getByRole('button', { name: 'Back up now' }));
     await waitFor(() => expect(screen.getByText('A backup is already running.')).toBeTruthy());
   });

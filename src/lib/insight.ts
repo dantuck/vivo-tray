@@ -46,17 +46,23 @@ export function newestSnapshot(report: Report): number | null {
   return times.length ? Math.max(...times) : null;
 }
 
-export interface Day { start: number; count: number }
+export interface Day { start: number; end: number; count: number }
 
-/** Snapshots per day for the last `days` days, oldest first; the last bar is today. */
+/** The start of the local day `back` days before the one `now` is in, in seconds. Built from a calendar date, so a
+ *  daylight-saving change does not shift it. */
+const dayStart = (now: number, back: number): number => {
+  const d = new Date(now * 1000);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime() / 1000;
+};
+
+/** Snapshots per local day for the last `days` days, oldest first; the last bar is today. */
 export function snapshotDays(history: SnapshotHistory, now: number, days = 30): Day[] {
-  const today = Math.floor(now / DAY) * DAY;
-  const bars: Day[] = Array.from({ length: days }, (_, i) => ({ start: today - (days - 1 - i) * DAY, count: 0 }));
+  const bars: Day[] = Array.from({ length: days }, (_, i) => ({ start: dayStart(now, days - 1 - i), end: dayStart(now, days - 2 - i), count: 0 }));
   for (const repo of history.repos) {
     if (repo.remote) continue;
     for (const snap of repo.snapshots) {
-      const index = days - 1 - Math.floor((today - Math.floor(snap.time / DAY) * DAY) / DAY);
-      if (index >= 0 && index < days) bars[index]!.count += 1;
+      const bar = bars.find((b) => snap.time >= b.start && snap.time < b.end);
+      if (bar) bar.count += 1;
     }
   }
   return bars;
@@ -67,8 +73,10 @@ export const snapshotCount = (history: SnapshotHistory): number =>
   history.repos.filter((r) => !r.remote).reduce((n, r) => n + r.snapshots.length, 0);
 
 /** "Dec 12" for a bar's tooltip. */
-export const dayLabel = (start: number): string =>
-  new Date(start * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+export const dayLabel = (start: number): string => new Date(start * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+/** "Mon" for the protection grid's columns. */
+export const weekdayLabel = (start: number): string => new Date(start * 1000).toLocaleDateString(undefined, { weekday: 'short' });
 
 /** A remote that is more than this much older than the local snapshot is "behind"; a normal sync lags by minutes. */
 const BEHIND = 3600;
@@ -89,11 +97,18 @@ export function ageCaption(fresh: Freshness, maxAgeHours: number): string {
   return `remote ${age} / ${maxAgeHours}h`;
 }
 
-/** The schedule that runs `task`: its own, or the unnamed one when it is the default task. */
-export function scheduleOf(report: Report, task: Task): string | null {
-  const own = report.schedules.find((s) => s.task === task.name);
-  const unnamed = report.schedules.find((s) => s.task === null);
-  return (own ?? (report.default_task === task.name ? unnamed : undefined))?.when ?? null;
+export interface Scheduled { when: string; /** The group that runs it, when the task has no schedule of its own. */ via: string | null }
+
+/** What runs `task`: its own schedule, the unnamed one when it is the default task, or, when the default is a group
+ *  (vivo's report lists only tasks that back up something), the unnamed one on behalf of the group. */
+export function scheduleFor(report: Report, task: Task): Scheduled | null {
+  const own = report.schedules.find((s) => s.task === task.name)?.when;
+  if (own) return { when: own, via: null };
+  const unnamed = report.schedules.find((s) => s.task === null)?.when;
+  if (!unnamed) return null;
+  const fallback = report.default_task;
+  if (fallback === task.name) return { when: unnamed, via: null };
+  return fallback && !report.tasks.some((t) => t.name === fallback) ? { when: unnamed, via: fallback } : null;
 }
 
 /** The next time a `daily 03:00` / `weekly mon 03:00` schedule fires after `now`, in seconds. */
@@ -163,7 +178,7 @@ export function snapshotGaps(history: SnapshotHistory, interval: number, now: nu
 }
 
 /** Whether a day with no snapshot falls inside a gap, so the chart can mark it as unprotected. */
-export const inGap = (gaps: Gap[], dayStart: number): boolean => gaps.some((g) => g.from < dayStart + DAY && g.to > dayStart);
+export const inGap = (gaps: Gap[], from: number, to: number): boolean => gaps.some((g) => g.from < to && g.to > from);
 
 /** The longest of the gaps, or null. */
 export const longestGap = (gaps: Gap[]): Gap | null => [...gaps].sort((a, b) => b.to - b.from - (a.to - a.from))[0] ?? null;

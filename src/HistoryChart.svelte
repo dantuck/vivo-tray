@@ -19,7 +19,7 @@
   const caption = $derived.by(() => {
     if (hovered === null) return `${plural(total, 'restore point')}${oldest !== null ? ` · reaches back ${span(now - oldest)}` : ''}`;
     const d = days[hovered]!;
-    const what = d.count === 0 ? (inGap(gaps, d.start) ? 'no snapshot (gap)' : 'none') : plural(d.count, 'snapshot');
+    const what = d.count === 0 ? (inGap(gaps, d.start, d.end) ? 'no snapshot (gap)' : 'none') : plural(d.count, 'snapshot');
     return `${dayLabel(d.start)} · ${what}`;
   });
 </script>
@@ -34,13 +34,13 @@
         onmouseenter={() => { hovered = i; }} onfocus={() => { hovered = i; }}
       >
         <div
-          class={`w-full rounded-sm ${day.count > 0 ? (hovered === i ? 'bg-accent' : 'bg-ok opacity-80') : inGap(gaps, day.start) ? 'bg-warn opacity-70' : 'bg-hover'}`}
-          style={`height: ${day.count === 0 ? (inGap(gaps, day.start) ? 40 : 2) : Math.max(18, (day.count / top) * 100)}%`}
+          class={`w-full rounded-sm ${day.count > 0 ? (hovered === i ? 'bg-accent' : 'bg-ok opacity-80') : inGap(gaps, day.start, day.end) ? 'bg-warn opacity-70' : 'bg-hover'}`}
+          style={`height: ${day.count === 0 ? (inGap(gaps, day.start, day.end) ? 40 : 2) : Math.max(18, (day.count / top) * 100)}%`}
         ></div>
       </button>
     {/each}
   </div>
-  <p class="m-0 mt-0.5 flex justify-between text-[10px] text-muted"><span>{dayLabel(days[0]!.start)}</span><span>today</span></p>
+  <p class="m-0 mt-0.5 flex justify-between text-[10px] text-muted"><span>{dayLabel(days[0]!.start)} · older snapshots are thinned by retention</span><span>today</span></p>
   <p class={`m-0 mt-1 text-[11px] ${worst ? 'text-warn' : 'text-muted'}`}>
     {#if worst}Longest gap: {span(worst.to - worst.from)} ({dayLabel(worst.from)} – {dayLabel(worst.to)}){:else}No gaps in the last {windowDays} days{/if}
   </p>

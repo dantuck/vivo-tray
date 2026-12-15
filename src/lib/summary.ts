@@ -66,3 +66,11 @@ export function setupChecks(h: Health): Check[] {
 
 /** `42%` of a download, or nothing when its size is unknown. */
 export const percent = (downloaded: number, total: number | null): string => (total ? `${Math.min(100, Math.round((downloaded * 100) / total))}%` : '');
+
+/** "42s", "2m 14s", "1h 05m": how long a backup has run. */
+export function elapsed(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
+}

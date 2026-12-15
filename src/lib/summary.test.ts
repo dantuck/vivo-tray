@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, byUrgency, headline, orderTasks, percent, permissionBlocked, remoteName, scheduleLine, setupChecks } from './summary';
+import { ago, byUrgency, elapsed, headline, orderTasks, percent, permissionBlocked, remoteName, scheduleLine, setupChecks } from './summary';
 import type { Report, Task } from './vivo';
 
 const task = (name: string, extra: Partial<Task> = {}): Task => ({
@@ -91,5 +91,14 @@ describe('percent', () => {
     expect(percent(50, 200)).toBe('25%');
     expect(percent(500, 200)).toBe('100%');
     expect(percent(50, null)).toBe('');
+  });
+});
+
+describe('elapsed', () => {
+  it('counts seconds, then minutes, then hours', () => {
+    expect(elapsed(42)).toBe('42s');
+    expect(elapsed(134)).toBe('2m 14s');
+    expect(elapsed(3900)).toBe('1h 05m');
+    expect(elapsed(-5)).toBe('0s');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageCaption, describeNext, freshness, inGap, intervalHours, lastChecked, longestGap, nextRun, remoteBehind, scheduleOf, snapshotGaps, span, snapshotDays, tally, taskFreshness } from './insight';
+import { ageCaption, describeNext, freshness, inGap, intervalHours, lastChecked, longestGap, nextRun, remoteBehind, scheduleFor, snapshotGaps, span, snapshotDays, tally, taskFreshness } from './insight';
 import type { Report, Task } from './vivo';
 
 const HOUR = 3600;
@@ -48,20 +48,21 @@ describe('tally', () => {
 });
 
 describe('snapshotDays', () => {
-  const DAY = 86400;
-  it('buckets local snapshots by day, ignoring remotes and the too old', () => {
-    const now = 40 * DAY + 5;
+  const at = (d: number, h: number) => new Date(2026, 10, d, h).getTime() / 1000;
+  it('buckets local snapshots by local day, ignoring remotes and the too old', () => {
+    const now = at(30, 12);
     const history = {
       repos: [
-        { remote: false, error: null, snapshots: [{ id: 'a', time: 40 * DAY + 1 }, { id: 'b', time: 40 * DAY + 9 }, { id: 'c', time: 38 * DAY }, { id: 'd', time: 1 }] },
-        { remote: true, error: null, snapshots: [{ id: 'e', time: 40 * DAY }] },
+        { remote: false, error: null, snapshots: [{ id: 'a', time: at(30, 0) + 60 }, { id: 'b', time: at(30, 9) }, { id: 'c', time: at(28, 23) }, { id: 'd', time: at(1, 1) }] },
+        { remote: true, error: null, snapshots: [{ id: 'e', time: at(30, 1) }] },
       ],
     };
-    const days = snapshotDays(history, now, 30);
-    expect(days).toHaveLength(30);
-    expect(days[29]!.count).toBe(2);
-    expect(days[27]!.count).toBe(1);
+    const days = snapshotDays(history, now, 14);
+    expect(days).toHaveLength(14);
+    expect(days[13]!.count).toBe(2);
+    expect(days[11]!.count).toBe(1);
     expect(days.reduce((n, d) => n + d.count, 0)).toBe(3);
+    expect(days[13]!.end).toBeGreaterThan(now);
   });
 });
 
@@ -89,12 +90,21 @@ describe('next run', () => {
   });
 });
 
-describe('scheduleOf', () => {
-  const report = { default_task: 'backup', schedules: [{ task: null, when: 'daily 03:00', backend: 'launchd' }, { task: 'photos', when: 'weekly mon 02:00', backend: 'launchd' }] } as Report;
-  it('gives a task its own schedule, or the unnamed one when it is the default', () => {
-    expect(scheduleOf(report, task({ name: 'photos' }))).toBe('weekly mon 02:00');
-    expect(scheduleOf(report, task({ name: 'backup' }))).toBe('daily 03:00');
-    expect(scheduleOf(report, task({ name: 'other' }))).toBeNull();
+describe('scheduleFor', () => {
+  const report = (names: string[], defaultTask = 'backup') =>
+    ({ default_task: defaultTask, tasks: names.map((name) => task({ name })), schedules: [{ task: null, when: 'daily 03:00', backend: 'launchd' }, { task: 'photos', when: 'weekly mon 02:00', backend: 'launchd' }] }) as Report;
+  it('gives a task its own schedule first', () => {
+    const r = report(['photos', 'filecabinet']);
+    expect(scheduleFor(r, task({ name: 'photos' }))).toEqual({ when: 'weekly mon 02:00', via: null });
+  });
+  it('gives the default task the unnamed schedule', () => {
+    expect(scheduleFor(report(['backup']), task({ name: 'backup' }))).toEqual({ when: 'daily 03:00', via: null });
+  });
+  it('gives the tasks of a default group its schedule, and says so', () => {
+    expect(scheduleFor(report(['photos', 'filecabinet']), task({ name: 'filecabinet' }))).toEqual({ when: 'daily 03:00', via: 'backup' });
+  });
+  it('knows nothing when the default is itself a listed task that is another one', () => {
+    expect(scheduleFor(report(['backup', 'other']), task({ name: 'other' }))).toBeNull();
   });
 });
 
@@ -125,8 +135,8 @@ describe('gaps', () => {
   });
   it('mark the days inside them, and the longest recent one is reported', () => {
     const gaps = [{ from: 2 * DAY, to: 7 * DAY }];
-    expect(inGap(gaps, 4 * DAY)).toBe(true);
-    expect(inGap(gaps, 9 * DAY)).toBe(false);
+    expect(inGap(gaps, 4 * DAY, 5 * DAY)).toBe(true);
+    expect(inGap(gaps, 9 * DAY, 10 * DAY)).toBe(false);
     expect(longestGap([...gaps, { from: 0, to: DAY }])).toEqual(gaps[0]);
     expect(longestGap([])).toBeNull();
   });

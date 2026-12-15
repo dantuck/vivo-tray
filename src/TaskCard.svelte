@@ -1,12 +1,12 @@
 <script lang="ts">
   import HistoryChart from './HistoryChart.svelte';
   import Meter from './Meter.svelte';
-  import { ageCaption, describeNext, freshness, intervalHours, lastChecked, nextRun, remoteBehind, scheduleOf, taskFreshness } from './lib/insight';
+  import { ageCaption, describeNext, freshness, intervalHours, lastChecked, nextRun, remoteBehind, scheduleFor, taskFreshness } from './lib/insight';
   import { ago, byUrgency, permissionBlocked, recoveryNeedsAttention, remoteName } from './lib/summary';
-  import { getSnapshots, openPrivacy, type Report, type SnapshotHistory, type Task, type Verdict } from './lib/vivo';
+  import { openPrivacy, type Report, type SnapshotHistory, type Task, type Verdict } from './lib/vivo';
 
-  let { task, report, now, busy, open, ontoggle, onbackup, onnotice }: {
-    task: Task; report: Report; now: number; busy: boolean; open: boolean;
+  let { task, report, now, busy, open, history, ontoggle, onbackup, onnotice }: {
+    task: Task; report: Report; now: number; busy: boolean; open: boolean; history: SnapshotHistory | null;
     ontoggle: () => void; onbackup: () => void; onnotice: (message: string) => void;
   } = $props();
 
@@ -17,7 +17,8 @@
   const limit = $derived(report.max_age_hours ?? 48);
   const overall = $derived(taskFreshness(task, now, limit));
   const behind = $derived(remoteBehind(task, now, limit));
-  const when = $derived(task.paused ? null : scheduleOf(report, task));
+  const schedule = $derived(task.paused ? null : scheduleFor(report, task));
+  const when = $derived(schedule?.when ?? null);
   const next = $derived(nextRun(when, now));
   const checked = $derived(lastChecked(task, now));
   const places = $derived((task.local ? 1 : 0) + task.remotes.length);
@@ -32,23 +33,12 @@
     task.running ? summary : next !== null ? `${summary} · next ${describeNext(next, now).split(' · ')[0]}` : `${summary} · ${places} ${places === 1 ? 'copy' : 'copies'}`,
   );
 
-  let history = $state<SnapshotHistory | null>(null);
-  let loaded = '';
-  $effect(() => {
-    // Read once the card is open, and again when a new snapshot lands.
-    const key = `${task.name}:${snapshotAt}`;
-    if (!open || loaded === key) return;
-    loaded = key;
-    getSnapshots(task.name)
-      .then((h) => { history = Array.isArray(h?.repos) ? h : null; })
-      .catch(() => { history = null; });
-  });
 </script>
 
-<section class="card rounded-xl" aria-label={task.name}>
+<section class="card rounded-xl" id={`task-${task.name}`} aria-label={task.name}>
   <div class="flex items-center gap-1 px-3 py-2.5">
-    <button class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-ink" aria-expanded={open} onclick={ontoggle}>
-      <span class={`text-[10px] text-muted chev ${open ? 'open' : ''}`} aria-hidden="true">▸</span>
+    <button class="-m-1 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent p-1 text-left text-ink hover:bg-hover" aria-expanded={open} onclick={ontoggle}>
+      <svg class={`h-3 w-3 shrink-0 text-muted chev ${open ? 'open' : ''}`} viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
       <span class={`text-xs ${colour[worst]}`} aria-hidden="true">{dot(worst)}</span>
       <span class="min-w-0">
         <span class="flex items-center gap-2">
@@ -83,7 +73,7 @@
       {/each}
       {#if next !== null || checked}
         <dl class="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-          {#if next !== null}<dt class="text-muted">Next backup</dt><dd class="m-0">{describeNext(next, now)}</dd>{/if}
+          {#if next !== null}<dt class="text-muted">Next backup</dt><dd class="m-0">{describeNext(next, now)}{#if schedule?.via}<span class="text-muted"> · runs with {schedule.via}</span>{/if}</dd>{/if}
           {#if checked}<dt class="text-muted">Integrity checked</dt><dd class={`m-0 ${checked.verdict === 'ok' ? '' : 'text-warn'}`}>{ago(now - checked.at)}</dd>{/if}
         </dl>
       {/if}
