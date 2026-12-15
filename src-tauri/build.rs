@@ -1,6 +1,6 @@
 /// Every command the app has. Declared, so that a window may use only those its capability grants; without
 /// this, every window may use every command. A test holds this to the list in main.rs.
-pub const COMMANDS: &[&str] = &["get_status", "run_task", "open_log", "hide", "health", "update_vivo", "open_privacy", "check_update", "install_update"];
+pub const COMMANDS: &[&str] = &["get_status", "run_task", "open_log", "get_settings", "change_config", "choose_folder", "suggest_folders", "hide", "health", "update_vivo", "open_privacy", "check_update", "install_update"];
 
 fn main() {
     let commands = tauri_build::AppManifest::new().commands(COMMANDS);

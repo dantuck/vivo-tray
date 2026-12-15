@@ -43,4 +43,4 @@ A backup runs with the macOS permissions of whatever started it, so **Back up no
 
 ## Not done yet
 
-Restore, verify and configuration screens. The spec lists them in order. Before the first release: the updater key (see the release guide) and a public `dantuck/vivo-tray` repository.
+Restore and verify screens. (Settings, for folders, schedules and remotes, exists; it does not yet edit excludes, passwords or credentials.) The spec lists them in order. Before the first release: the updater key (see the release guide) and a public `dantuck/vivo-tray` repository.

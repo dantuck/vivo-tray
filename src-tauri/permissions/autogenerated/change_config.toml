@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-change-config"
+description = "Enables the change_config command without any pre-configured scope."
+commands.allow = ["change_config"]
+
+[[permission]]
+identifier = "deny-change-config"
+description = "Denies the change_config command without any pre-configured scope."
+commands.deny = ["change_config"]
