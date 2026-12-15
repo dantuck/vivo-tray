@@ -40,6 +40,8 @@ order to run it in and the checks between steps. Run it on the Mac that has the
 9. **Publish (ask first).** `pnpm publish-release --publish`.
 10. **Verify.** `gh release view vX.Y.Z` shows 4 assets, not a draft. `curl -sL https://github.com/dantuck/vivo-tray/releases/latest/download/latest.json` reports version X.Y.Z. Installed copies offer the update on their next check, or from **Check for updates…**.
 
+11. **Clean up.** Only after step 10 shows the release is live, delete the build output: `rm -r src-tauri/target/release/bundle`. The signed `Vivo.app` in it is indexed by Spotlight and registered with macOS under the same bundle id as `/Applications/Vivo.app`, so searches and `open -a Vivo` can find the wrong copy. It is git-ignored and `pnpm build-macos` makes it again; keep the rest of `src-tauri/target` so the next build stays fast. Check with `mdfind "kMDItemKind == 'Application' && kMDItemFSName == 'Vivo*'"` that only `/Applications/Vivo.app` is left.
+
 ## Checks and gotchas
 
 - "My installed copy doesn't see the update": look at `gh release list` first. If the newest release is the old version, step 9 hasn't run.
