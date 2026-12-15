@@ -3,6 +3,21 @@
 <!-- Newest first. scripts/release.mjs reads this: "## x.y.z - YYYY-MM-DD", then "### Heading" and one "- item" per line.
      Write for people who use Vivo, not for developers. `backticks` are the only formatting. -->
 
+## 0.3.0 - 2026-12-15
+
+### New
+- The panel now shows at a glance how your backups are doing. A ring at the top has one segment for each copy, coloured by how it is doing, and hovering a segment names the copy.
+- A grid of the last seven days sits above your backups: one row for each, one cell for each day. Green means a snapshot was made, and amber means a day was missed. Click a row, or a segment of the ring, to open that backup.
+- Each backup folds down to two lines and opens on a click, with **Expand all** and **Collapse all** for the lot. Backups that need a look open themselves.
+- A bar under each backup shows how old its oldest copy is compared with the age Vivo allows. When an off-site copy falls behind, it says how far.
+- Open a backup to see when it runs next, when it was last checked, and a chart of the snapshots from the last 30 days, with how far back you can restore and any day a backup was missed.
+- **Verify now** reads back a sample of a backup to confirm it is intact, and says what it found. It waits while a backup is running.
+- While a backup runs, the top of the panel shows how long it has been running.
+
+### Better
+- Backups that run as part of a group show when the group runs.
+- The panel shows placeholders while it reads your backups, instead of a blank space.
+
 ## 0.2.1 - 2026-12-15
 
 ### Better
