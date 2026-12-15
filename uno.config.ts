@@ -12,8 +12,8 @@ export default defineConfig({
     },
   },
   shortcuts: {
-    chip: 'rounded-full border-0 bg-hover px-3 py-1 text-xs font-medium text-ink cursor-pointer hover:bg-line disabled:opacity-40 disabled:cursor-default',
-    run: 'shrink-0 rounded-full border-0 bg-accent px-3.5 py-1 text-xs font-semibold text-white cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-default',
+    chip: 'whitespace-nowrap shrink-0 rounded-full border-0 bg-hover px-3 py-1 text-xs font-medium text-ink cursor-pointer hover:bg-line disabled:opacity-40 disabled:cursor-default',
+    run: 'whitespace-nowrap shrink-0 rounded-full border-0 bg-accent px-3.5 py-1 text-xs font-semibold text-white cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-default',
     field: 'min-w-0 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs text-ink',
     heading: 'm-0 mt-3 mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted',
     row: 'flex items-center gap-2 rounded-lg bg-panel px-2.5 py-1.5 text-xs',

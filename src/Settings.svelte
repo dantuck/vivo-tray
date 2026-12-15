@@ -3,7 +3,7 @@
   import { changeConfig, getSettings, type Change, type Settings, type TaskSetting } from './lib/vivo';
   import { compactPath, middle } from './lib/path';
   import PathInput from './PathInput.svelte';
-  import { days, describeSchedule, parseSchedule } from './lib/schedule';
+  import { dayName, days, describeSchedule, parseSchedule } from './lib/schedule';
 
   let { onback }: { onback: () => void } = $props();
 
@@ -107,7 +107,7 @@
   }
   async function saveFolder(task: TaskSetting) {
     if (editing === null) return;
-    if (edited.trim() === editing) { editing = null; return; }
+    if (edited.trim() === editing || edited.trim() === editing.replace(/^\$HOME(?=\/|$)/, '~')) { editing = null; return; }
     if (await apply({ kind: 'replace_folder', task: task.name, from: editing, to: edited })) editing = null;
   }
 
@@ -142,7 +142,7 @@
   }
 </script>
 
-<main class="flex h-screen flex-col overflow-hidden rounded-2xl border border-line bg-panel text-ink">
+<main class="relative flex h-screen flex-col overflow-hidden rounded-2xl border border-line bg-panel text-ink">
   <header class="flex items-center gap-2 px-4 pt-4 pb-3">
     <button class="chip" onclick={onback}>‹ Back</button>
     <h1 class="m-0 text-[15px] font-semibold tracking-tight">Backup settings</h1>
@@ -150,18 +150,10 @@
     <button class="run" disabled={busy} onclick={startAdding}>{adding ? 'Cancel' : '+ New task'}</button>
   </header>
 
-  <div class="flex-1 overflow-y-auto px-3.5 pb-3">
+  <div class="flex-1 overflow-y-auto px-3.5 pb-16">
     {#if error}
       <p class="m-0 mb-2 rounded-lg bg-hover px-3 py-2 text-xs text-danger" role="alert">{error}</p>
     {/if}
-    {#if done}
-      <div class="mb-2 flex items-center gap-2 rounded-lg bg-hover px-3 py-1.5 text-xs text-ok" role="status">
-        <span class="min-w-0 flex-1">✓ {done}</span>
-        {#if undo}<button class="chip" disabled={busy} onclick={undoLast}>Undo</button>{/if}
-      </div>
-    {/if}
-    {#if notice}<p class="m-0 mb-2 rounded-lg bg-hover px-3 py-2 text-xs text-danger" role="alert">{notice}</p>{/if}
-
     {#if adding}
       <section class="card mb-2.5 rounded-xl px-3.5 py-3 text-xs ring-1 ring-accent" aria-label="New task">
         <label class="heading mt-0 block" for="task-name">Name</label>
@@ -178,7 +170,7 @@
         {#each settings.tasks as task (task.name)}
           <section class="card rounded-xl px-3.5 py-3" aria-label={task.name}>
             <button class="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-ink" aria-expanded={open === task.name} onclick={() => toggle(task)}>
-              <span class="w-3 text-[10px] text-muted" aria-hidden="true">{open === task.name ? '▾' : '▸'}</span>
+              <span class={`w-3 text-base leading-none text-muted transition-transform ${open === task.name ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
               <h2 class="m-0 text-[13px] font-semibold tracking-tight">{task.name}</h2>
               {#if task.name === settings.default_task}<span class="rounded-full bg-hover px-2 text-[10px] text-muted">default</span>{/if}
               {#if task.paused}<span class="rounded-full bg-hover px-2 text-[10px] text-warn">paused</span>{/if}
@@ -203,7 +195,7 @@
                     {:else}
                       <div class="row group">
                         <span class="min-w-0 flex-1 truncate font-mono text-[11px]" title={folder}>{compactPath(folder)}</span>
-                        <button class="chip" disabled={busy} aria-label={`Change ${folder}`} onclick={() => { editing = folder; edited = folder; }}>Edit</button>
+                        <button class="chip" disabled={busy} aria-label={`Change ${folder}`} onclick={() => { editing = folder; edited = folder.replace(/^\$HOME(?=\/|$)/, '~'); }}>Edit</button>
                         <button class="quiet" disabled={busy} aria-label={`Stop backing up ${folder}`} title="Stop backing up this folder" onclick={() => apply({ kind: 'remove_folder', task: task.name, path: folder }, { kind: 'add_folder', task: task.name, path: folder })}>×</button>
                       </div>
                     {/if}
@@ -220,7 +212,7 @@
                 <div class="flex items-center gap-1.5 text-xs">
                   <select class="field" aria-label="How often" bind:value={weekly}>
                     <option value="">Every day</option>
-                    {#each days as day}<option value={day}>Every {day}</option>{/each}
+                    {#each days as day}<option value={day}>Every {dayName(day)}</option>{/each}
                   </select>
                   <input class={`field w-20 ${validTime ? '' : 'border-danger'}`} aria-label="Time" aria-invalid={!validTime} bind:value={at} placeholder="03:00" onkeydown={(e) => { if (e.key === 'Enter' && validTime && !busy) void apply({ kind: 'set_schedule', task: task.name, at: at.trim(), weekly: weekly || null }); }} />
                   <button class="chip" disabled={busy || !validTime || (at.trim() === parseSchedule(task.schedule).at && weekly === parseSchedule(task.schedule).weekly && task.schedule !== null)} onclick={() => apply({ kind: 'set_schedule', task: task.name, at: at.trim(), weekly: weekly || null })}>{task.schedule ? 'Update' : 'Turn on'}</button>
@@ -281,4 +273,21 @@
       <p class="m-0 text-xs text-muted">Reading the configuration…</p>
     {/if}
   </div>
+  <!-- Messages float over the list, so showing one never moves what is under the cursor. -->
+  {#if done || notice}
+    <div class="pointer-events-none absolute inset-x-3.5 bottom-3 z-30 flex flex-col gap-1.5">
+      {#if notice}
+        <div class="float pointer-events-auto flex items-start gap-2 rounded-xl px-3 py-2 text-xs text-danger" role="alert">
+          <span class="min-w-0 flex-1 break-words">{notice}</span>
+          <button class="quiet" aria-label="Dismiss" onclick={() => { notice = null; }}>×</button>
+        </div>
+      {/if}
+      {#if done}
+        <div class="float pointer-events-auto flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs text-ok" role="status">
+          <span class="min-w-0 flex-1">✓ {done}</span>
+          {#if undo}<button class="chip" disabled={busy} onclick={undoLast}>Undo</button>{/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
 </main>

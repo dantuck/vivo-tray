@@ -213,7 +213,7 @@ describe('the settings screen', () => {
     await open();
     await fireEvent.click(screen.getByRole('button', { name: 'Change $HOME/Pictures' }));
     const input = screen.getByLabelText('New path for $HOME/Pictures') as HTMLInputElement;
-    expect(input.value).toBe('$HOME/Pictures');
+    expect(input.value).toBe('~/Pictures');
     await fireEvent.input(input, { target: { value: '$HOME/Photos' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'replace_folder', task: 'photos', from: '$HOME/Pictures', to: '$HOME/Photos' } }]));
