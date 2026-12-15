@@ -15,7 +15,11 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "verify": "pnpm test && pnpm check && pnpm build && pnpm test:rust"
+    "verify": "pnpm test && pnpm check && pnpm build && pnpm test:rust",
+    "build-macos": "sh scripts/build-macos.sh",
+    "notarize-macos": "sh scripts/notarize-macos.sh",
+    "bump-version": "sh scripts/bump-version.sh",
+    "publish-release": "node scripts/publish-release.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1"

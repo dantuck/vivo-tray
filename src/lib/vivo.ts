@@ -47,6 +47,25 @@ export const runTask = (task: string | null) => invoke<void>('run_task', { task 
 export const openLog = () => invoke<void>('open_log');
 export const hidePanel = () => invoke<void>('hide');
 
+export interface Health { vivo: string | null; reports: boolean; error: string | null; outdated: boolean; tools: Array<{ name: string; found: boolean }> }
+/** What the setup card shows when vivo cannot be read. */
+export const health = () => invoke<Health>('health');
+/** Runs `vivo update`; the end of what it said. */
+export const updateVivo = () => invoke<string>('update_vivo');
+/** Opens System Settings at Full Disk Access. */
+export const openPrivacy = () => invoke<void>('open_privacy');
+
+export interface Offer { version: string; notes: string | null }
+/** The newer version of this app on offer, or null. `asked` also answers with a notification. */
+export const checkUpdate = (asked: boolean) => invoke<Offer | null>('check_update', { asked });
+/** Restarts the app when it succeeds, so the promise only ever comes back with an error. */
+export const installUpdate = () => invoke<void>('install_update');
+export const onUpdateFound = (handle: () => void): Promise<UnlistenFn> => listen('update-found', handle);
+/** The menu's "Check for updates…". */
+export const onCheckUpdate = (handle: () => void): Promise<UnlistenFn> => listen('check-update', handle);
+export const onUpdateProgress = (handle: (p: { downloaded: number; total: number | null }) => void): Promise<UnlistenFn> =>
+  listen<{ downloaded: number; total: number | null }>('update-progress', (event) => handle(event.payload));
+
 export const onStatus = (handle: (report: Report) => void): Promise<UnlistenFn> =>
   listen<Report>('status', (event) => handle(event.payload));
 /** vivo could not give a report: not installed, too old, or its config will not load. */

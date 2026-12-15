@@ -16,7 +16,9 @@ pnpm verify                 # all checks
 
 `pnpm macos --show` opens the panel at start. `--state <dir>` reads another vivo state directory, which is an easy way to see the problem screens without breaking anything: an empty directory makes every remote "never synced".
 
-To install it, run `pnpm tauri build --bundles app` and copy `src-tauri/target/release/bundle/macos/Vivo.app` to Applications. Right-click the menu bar icon to turn on **Start at login**.
+To install it, run `pnpm build-macos --no-updater` and copy `src-tauri/target/release/bundle/macos/Vivo.app` to Applications. Right-click the menu bar icon to turn on **Start at login**. [How to release](docs/how-to/release-macos.md) covers signing, notarizing and publishing updates.
+
+A backup runs with the macOS permissions of whatever started it, so **Back up now** runs a task's own launchd job when it has a schedule, and has the same folder access the scheduled run has. Details in the release guide.
 
 ## Where things are
 
@@ -24,6 +26,9 @@ To install it, run `pnpm tauri build --bundles app` and copy `src-tauri/target/r
 |---|---|
 | `src-tauri/src/vivo.rs` | The only way the app runs `vivo`: `status --json`, and starting a backup. The web view may only name a task that the last status listed |
 | `src-tauri/src/watch.rs` | Reads the status again when vivo writes its state or a run starts or ends, and every 30 minutes |
+| `src-tauri/src/setup.rs` | The setup card's checks (`vivo` present, able to report, restic/sops/age) and its **Update vivo** button, which runs `vivo update` |
+| `src-tauri/src/update.rs` | Updates of this app from GitHub releases; only release builds have the key |
+| `scripts/` | Signing, notarizing, the version bump and the release feed (`release.mjs`) |
 | `src-tauri/src/notify.rs` | The icon's text, its tooltip and the notification |
 | `src-tauri/src/panel.rs` | The menu bar icon, its menu and where the panel opens |
 | `src/App.svelte` | The panel |
@@ -31,6 +36,11 @@ To install it, run `pnpm tauri build --bundles app` and copy `src-tauri/target/r
 | `src/lib/summary.ts` | The wording and ordering the panel adds to the report |
 | `src-tauri/build.rs` | The commands the web view may use. A test keeps it equal to the list in `main.rs` |
 
+## Decisions
+
+- **It requires vivo; it does not bundle it.** A scheduled backup runs the `vivo` on your machine, and a second copy inside the app would drift from it. If `vivo` is missing or too old, the panel shows a setup card instead.
+- **Updates come from GitHub releases**, signed with a key of its own, like Jotlet's.
+
 ## Not done yet
 
-Restore, verify, configuration screens, an updater and signing. The spec lists them in order.
+Restore, verify and configuration screens. The spec lists them in order. Before the first release: the updater key (see the release guide) and a public `dantuck/vivo-tray` repository.

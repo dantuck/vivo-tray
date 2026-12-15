@@ -89,4 +89,54 @@ describe('the panel', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Back up now' }));
     await waitFor(() => expect(screen.getByText('A backup is already running.')).toBeTruthy());
   });
+
+  it('walks someone through an old vivo, and updates it from the card', async () => {
+    let updated = false;
+    reply = (command) => {
+      if (command === 'get_status') return updated ? report() : new Error('This version of vivo cannot report in JSON. Update it with `vivo update`.');
+      if (command === 'health') return { vivo: '0.18.2', reports: false, error: 'old', outdated: true, tools: [{ name: 'restic', found: true }] };
+      if (command === 'update_vivo') { updated = true; return 'Updated to 0.19.0'; }
+      return undefined;
+    };
+    render(App);
+    expect(await screen.findByText('vivo 0.18.2 is installed')).toBeTruthy();
+    expect(screen.getByText('vivo cannot report its status')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Update vivo' }));
+    expect(await screen.findByText('All backups are healthy')).toBeTruthy();
+    expect(calls.some(([c]) => c === 'update_vivo')).toBe(true);
+  });
+
+  it('tells someone with no vivo how to get it', async () => {
+    reply = (command) => {
+      if (command === 'get_status') return new Error('vivo was not found.');
+      if (command === 'health') return { vivo: null, reports: false, error: 'vivo was not found.', outdated: false, tools: [{ name: 'sops', found: false }] };
+      return undefined;
+    };
+    render(App);
+    expect(await screen.findByText('vivo is not installed')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy install command' })).toBeTruthy();
+    expect(screen.getByText(/brew install restic sops age/)).toBeTruthy();
+  });
+
+  it('offers the folder-access setting when macOS blocked a backup', async () => {
+    const blocked = task('docs', {
+      problems: 1,
+      last_run: { at: 1, verdict: 'problem', error: "vivo is not allowed to read '/Users/me/Documents'", warnings: [], message: '1 hour ago — blocked' },
+    });
+    reply = () => report({ problems: 1, ok: false, tasks: [blocked] });
+    render(App);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Open Privacy settings' }));
+    expect(calls.some(([c]) => c === 'open_privacy')).toBe(true);
+  });
+
+  it('shows an update and installs it when asked', async () => {
+    reply = (command) => {
+      if (command === 'check_update') return { version: '0.2.0', notes: '### New\n- Something' };
+      return command === 'get_status' ? report() : undefined;
+    };
+    render(App);
+    expect(await screen.findByText('Vivo 0.2.0 is available')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Install and restart' }));
+    expect(calls.some(([c]) => c === 'install_update')).toBe(true);
+  });
 });

@@ -9,6 +9,11 @@
     "allow-get-status",
     "allow-run-task",
     "allow-open-log",
-    "allow-hide"
+    "allow-hide",
+    "allow-health",
+    "allow-update-vivo",
+    "allow-open-privacy",
+    "allow-check-update",
+    "allow-install-update"
   ]
 }

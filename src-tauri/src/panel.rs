@@ -15,6 +15,18 @@ pub const TRAY_ID: &str = "vivo";
 /// Space between the menu bar and the panel, in points.
 const GAP: f64 = 6.0;
 
+const CHECK: &str = "Check for updates…";
+
+/// The update menu item, whose label says when there is one.
+struct UpdateItem(MenuItem<tauri::Wry>);
+
+/// Names the version on offer in the menu.
+pub fn offer(app: &AppHandle, version: Option<&str>) {
+    if let Some(item) = app.try_state::<UpdateItem>() {
+        let _ = item.0.set_text(version.map_or_else(|| CHECK.to_string(), |v| format!("Update to {v}…")));
+    }
+}
+
 /// When the panel last hid because it lost focus.
 #[derive(Default)]
 pub struct Panel(Mutex<Option<Instant>>);
@@ -27,9 +39,12 @@ pub fn init(app: &mut App) -> tauri::Result<()> {
     let starts = app.autolaunch().is_enabled().unwrap_or(false);
     let login = CheckMenuItem::with_id(app, "login", "Start at login", !cfg!(debug_assertions), starts, None::<&str>)?;
     let version = MenuItem::new(app, format!("Vivo {}", app.package_info().version), false, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", CHECK, true, None::<&str>)?;
+    app.manage(UpdateItem(update.clone()));
+    let auto = CheckMenuItem::with_id(app, "auto-update", "Check for updates automatically", true, crate::update::automatic(app.handle()), None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Vivo", true, Some("Cmd+Q"))?;
     let line = || PredefinedMenuItem::separator(app);
-    let menu = Menu::with_items(app, &[&open, &backup, &log, &line()?, &login, &line()?, &version, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &backup, &log, &line()?, &login, &line()?, &version, &update, &auto, &line()?, &quit])?;
 
     TrayIconBuilder::with_id(TRAY_ID)
         // A template image takes the colour of the menu bar, light or dark.
@@ -57,6 +72,17 @@ pub fn init(app: &mut App) -> tauri::Result<()> {
                 }
                 // The tick shows what is really registered.
                 let _ = login.set_checked(launch.is_enabled().unwrap_or(false));
+            }
+            "update" => {
+                show(app, None);
+                let _ = app.emit("check-update", ());
+            }
+            "auto-update" => {
+                if let Err(e) = crate::update::set_automatic(app, !crate::update::automatic(app)) {
+                    notify::send(app, "Could not change update checks", &e);
+                }
+                // The tick shows what is really saved.
+                let _ = auto.set_checked(crate::update::automatic(app));
             }
             "quit" => app.exit(0),
             _ => {}

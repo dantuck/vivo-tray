@@ -1,0 +1,9 @@
+{
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/dantuck/vivo-tray/releases/latest/download/latest.json"]
+    }
+  },
+  "bundle": { "createUpdaterArtifacts": true }
+}

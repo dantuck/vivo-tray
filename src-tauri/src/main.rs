@@ -2,6 +2,8 @@
 
 mod notify;
 mod panel;
+mod setup;
+mod update;
 mod vivo;
 mod watch;
 
@@ -23,13 +25,28 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(panel::Panel::default())
         .manage(vivo::Latest::default())
-        .invoke_handler(tauri::generate_handler![vivo::get_status, vivo::run_task, vivo::open_log, panel::hide])
+        .invoke_handler(tauri::generate_handler![
+            vivo::get_status,
+            vivo::run_task,
+            vivo::open_log,
+            panel::hide,
+            setup::health,
+            setup::update_vivo,
+            setup::open_privacy,
+            update::check_update,
+            update::install_update
+        ])
         .setup(|app| {
             // A menu bar app: no Dock icon, no app switcher entry.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            // The updater refuses to start without a key, so only a release build, which has one, registers it.
+            if update::enabled(app.handle()) {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             panel::init(app)?;
             watch::start(app.handle().clone());
+            update::watch(app.handle().clone());
             // Development builds only: open the panel at once, to look at it without clicking the icon.
             if cfg!(debug_assertions) && std::env::var_os("VIVO_TRAY_SHOW").is_some_and(|v| !v.is_empty()) {
                 panel::show(app.handle(), None);

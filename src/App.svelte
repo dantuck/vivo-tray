@@ -1,12 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ago, byUrgency, headline, orderTasks, recoveryNeedsAttention, remoteName, scheduleLine } from './lib/summary';
-  import { getStatus, hidePanel, onShown, onStatus, onStatusError, openLog, runTask, type Report, type Task, type Verdict } from './lib/vivo';
+  import { ago, byUrgency, headline, orderTasks, percent, permissionBlocked, recoveryNeedsAttention, remoteName, scheduleLine, setupChecks } from './lib/summary';
+  import {
+    checkUpdate, getStatus, health, hidePanel, installUpdate, onCheckUpdate, onShown, onStatus, onStatusError, onUpdateFound, onUpdateProgress,
+    openLog, openPrivacy, runTask, updateVivo, type Health, type Offer, type Report, type Task, type Verdict,
+  } from './lib/vivo';
 
   let report = $state<Report | null>(null);
   let error = $state<string | null>(null);
   let refreshing = $state(false);
   let notice = $state<string | null>(null);
+  let setup = $state<Health | null>(null);
+  let working = $state<string | null>(null);
+  let offer = $state<Offer | null>(null);
+  let progress = $state<string | null>(null);
   // Ticks so "updated 2 minutes ago" stays true while the panel is open.
   let now = $state(Date.now() / 1000);
 
@@ -21,10 +28,64 @@
     try {
       report = await getStatus(true);
       error = null;
+      setup = null;
     } catch (e) {
       error = String(e);
+      await explain();
     } finally {
       refreshing = false;
+    }
+  }
+
+  /** Looks at why vivo cannot be read, for the setup card. */
+  async function explain() {
+    try {
+      setup = await health();
+    } catch {
+      setup = null;
+    }
+  }
+
+  async function updateTheVivo() {
+    working = 'Updating vivo…';
+    notice = null;
+    try {
+      await updateVivo();
+      await refresh();
+    } catch (e) {
+      notice = String(e);
+    } finally {
+      working = null;
+    }
+  }
+
+  const installCommand = 'curl -sSf https://raw.githubusercontent.com/dantuck/vivo/main/install.sh | sh';
+  async function copyInstall() {
+    try {
+      await navigator.clipboard.writeText(installCommand);
+      notice = 'Copied. Paste it in Terminal, then try again.';
+    } catch {
+      notice = installCommand;
+    }
+  }
+
+  async function lookForUpdate(asked: boolean) {
+    try {
+      offer = (await checkUpdate(asked)) ?? (asked ? null : offer);
+    } catch {
+      // Not asked for, or offline: keep whatever is already offered.
+    }
+  }
+
+  async function install() {
+    working = 'Downloading the update…';
+    notice = null;
+    try {
+      await installUpdate();
+    } catch (e) {
+      notice = String(e);
+      working = null;
+      progress = null;
     }
   }
 
@@ -47,12 +108,16 @@
 
   onMount(() => {
     const stops = [
-      onStatus((r) => { report = r; error = null; }),
-      onStatusError((m) => { error = m; }),
+      onStatus((r) => { report = r; error = null; setup = null; }),
+      onStatusError((m) => { error = m; void explain(); }),
       onShown(() => { now = Date.now() / 1000; }),
+      onUpdateFound(() => void lookForUpdate(false)),
+      onCheckUpdate(() => void lookForUpdate(true)),
+      onUpdateProgress((p) => { progress = percent(p.downloaded, p.total); }),
     ];
+    void lookForUpdate(false);
     // The first report may already be waiting.
-    getStatus(false).then((r) => { report ??= r; }).catch((e) => { error ??= String(e); });
+    getStatus(false).then((r) => { report ??= r; }).catch((e) => { error ??= String(e); void explain(); });
     const clock = setInterval(() => { now = Date.now() / 1000; }, 20_000);
     const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') void hidePanel(); };
     window.addEventListener('keydown', escape);
@@ -84,6 +149,12 @@
     {#if task.last_run.message}
       <p class={`m-0 mt-0.5 text-xs ${colour[task.last_run.verdict]}`}>Last run · {task.last_run.message}</p>
     {/if}
+    {#if permissionBlocked(task)}
+      <div class="mt-1.5 rounded-md border border-line bg-panel px-2 py-1.5 text-xs" role="note">
+        <p class="m-0 text-muted">macOS stopped this backup reading a folder. One started here or on a schedule needs Full Disk Access for the <code>vivo</code> program, and one started from Terminal for Terminal.</p>
+        <button class="chip mt-1.5" onclick={() => openPrivacy().catch((e) => { notice = String(e); })}>Open Privacy settings</button>
+      </div>
+    {/if}
     {#each task.last_run.warnings as warning}
       <p class="m-0 mt-0.5 text-xs text-warn">Note · {warning}</p>
     {/each}
@@ -103,10 +174,35 @@
   </header>
 
   <div class="flex-1 overflow-y-auto px-3 pb-2">
+    {#if offer}
+      <div class="mb-2 rounded-lg border border-accent bg-raised px-3 py-2 text-xs" role="status">
+        <p class="m-0 font-semibold">Vivo {offer.version} is available</p>
+        {#if offer.notes}<p class="m-0 mt-1 whitespace-pre-line break-words text-muted">{offer.notes}</p>{/if}
+        <button class="run mt-2" disabled={working !== null} onclick={install}>{working ?? 'Install and restart'}{progress ? ` ${progress}` : ''}</button>
+      </div>
+    {/if}
     {#if error}
       <div class="rounded-lg border border-line bg-raised px-3 py-2 text-xs" role="alert">
-        <p class="m-0 font-semibold text-danger">Could not read the backup status</p>
-        <p class="m-0 mt-1 break-words text-muted">{error}</p>
+        {#if setup}
+          <p class="m-0 font-semibold">Set up vivo</p>
+          <ul class="m-0 mt-1 list-none p-0">
+            {#each setupChecks(setup) as check}
+              <li class={check.ok ? 'text-ok' : 'text-danger'}>{check.ok ? '✓' : '✕'} <span class="text-ink">{check.label}</span>{#if check.detail}<span class="block break-words text-muted">{check.detail}</span>{/if}</li>
+            {/each}
+          </ul>
+          {#if !setup.vivo}
+            <p class="m-0 mt-2 break-all font-mono text-[11px] text-muted">{installCommand}</p>
+            <button class="chip mt-2" onclick={copyInstall}>Copy install command</button>
+          {:else if setup.outdated}
+            <button class="run mt-2" disabled={working !== null} onclick={updateTheVivo}>{working ?? 'Update vivo'}</button>
+          {/if}
+          {#if setup.tools.some((t) => !t.found)}
+            <p class="m-0 mt-2 text-muted">vivo also needs restic, sops and age: <code>brew install restic sops age</code></p>
+          {/if}
+        {:else}
+          <p class="m-0 font-semibold text-danger">Could not read the backup status</p>
+          <p class="m-0 mt-1 break-words text-muted">{error}</p>
+        {/if}
         <button class="chip mt-2" disabled={refreshing} onclick={refresh}>Try again</button>
       </div>
     {/if}

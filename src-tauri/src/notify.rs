@@ -12,6 +12,23 @@ pub fn send(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
+/// True the first time it is asked about `value` for `name`, across restarts, so one thing is announced once.
+pub fn first_time(app: &AppHandle, name: &str, value: &str) -> bool {
+    use tauri::Manager;
+    let Some(path) = app.path().app_config_dir().ok().map(|dir| dir.join(name)) else { return false };
+    first_time_in(&path, value)
+}
+
+fn first_time_in(path: &std::path::Path, value: &str) -> bool {
+    if std::fs::read_to_string(path).is_ok_and(|seen| seen == value) {
+        return false;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    std::fs::write(path, value).is_ok()
+}
+
 fn problems(report: &Value) -> u64 {
     report.get("problems").and_then(Value::as_u64).unwrap_or(0)
 }
@@ -144,6 +161,15 @@ mod tests {
         let line = first_problem(&report).unwrap();
         assert!(line.chars().count() <= 180 && line.ends_with('…'), "{line}");
         assert!(!line.contains('\n'));
+    }
+
+    #[test]
+    fn a_thing_is_announced_once_per_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub/announced");
+        assert!(first_time_in(&path, "0.2.0"));
+        assert!(!first_time_in(&path, "0.2.0"));
+        assert!(first_time_in(&path, "0.3.0"));
     }
 
     #[test]

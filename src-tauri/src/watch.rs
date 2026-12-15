@@ -59,6 +59,10 @@ pub fn start(app: AppHandle) {
         // A quick first look so the icon is right at once, then the full one.
         let _ = refresh(&app, false).await;
         let mut failed = refresh(&app, true).await.is_err();
+        // A menu bar app that has a problem and no window looks like it did not start: say so once.
+        if failed && crate::setup::first_failure(&app) {
+            crate::panel::show(&app, None);
+        }
         let mut last = signature();
         let mut changed = false;
         let mut since = Instant::now();

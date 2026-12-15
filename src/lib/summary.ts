@@ -1,4 +1,4 @@
-import type { Report, Remote, Task, Verdict } from './vivo';
+import type { Health, Report, Remote, Task, Verdict } from './vivo';
 
 /** "3 hours ago", coarse on purpose, like `vivo status`. */
 export function ago(secs: number): string {
@@ -46,3 +46,23 @@ export function scheduleLine(report: Report): string {
   if (report.schedules.length === 0) return 'Not scheduled';
   return report.schedules.map((s) => `${s.task ?? 'default'} ${s.when ?? ''}`.trim()).join(' · ');
 }
+
+/** macOS stopped a backup reading a folder: vivo's own words, from its blocked-folder message. */
+export const permissionBlocked = (task: Task): boolean => /not allowed to read|macOS is blocking/i.test(task.last_run.error ?? '');
+
+export interface Check { ok: boolean; label: string; detail?: string }
+
+/** The checklist the setup card shows. */
+export function setupChecks(h: Health): Check[] {
+  const checks: Check[] = [
+    h.vivo ? { ok: true, label: `vivo ${h.vivo} is installed` } : { ok: false, label: 'vivo is not installed' },
+  ];
+  if (h.vivo) {
+    checks.push(h.reports ? { ok: true, label: 'vivo can report its status' } : { ok: false, label: 'vivo cannot report its status', ...(h.error ? { detail: h.error } : {}) });
+  }
+  for (const tool of h.tools) checks.push({ ok: tool.found, label: tool.found ? `${tool.name} found` : `${tool.name} not found` });
+  return checks;
+}
+
+/** `42%` of a download, or nothing when its size is unknown. */
+export const percent = (downloaded: number, total: number | null): string => (total ? `${Math.min(100, Math.round((downloaded * 100) / total))}%` : '');

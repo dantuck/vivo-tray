@@ -31,12 +31,12 @@ pub fn search_path() -> String {
     format!("{home}/.cargo/bin:{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:{inherited}")
 }
 
-fn find(program: &str, path: &str) -> Option<PathBuf> {
+pub fn find(program: &str, path: &str) -> Option<PathBuf> {
     std::env::split_paths(path).map(|dir| dir.join(program)).find(|p| p.is_file())
 }
 
 /// Development builds only: `VIVO_BIN` names the vivo to use (scripts/dev.mjs points it at a build of vivo-cli).
-fn vivo_bin() -> Result<PathBuf, String> {
+pub fn vivo_bin() -> Result<PathBuf, String> {
     if cfg!(debug_assertions) {
         if let Some(path) = std::env::var_os("VIVO_BIN").filter(|p| !p.is_empty()) {
             return Ok(PathBuf::from(path));
@@ -61,7 +61,7 @@ fn log_path() -> PathBuf {
 }
 
 /// Runs `command` to completion, or kills it and everything it started after `limit`.
-async fn finish(mut command: Command, limit: Duration) -> Result<std::process::Output, String> {
+pub async fn finish(mut command: Command, limit: Duration) -> Result<std::process::Output, String> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).kill_on_drop(true);
     let child = command.spawn().map_err(|e| format!("could not run vivo: {e}"))?;
     let group = child.id();
@@ -76,6 +76,9 @@ async fn finish(mut command: Command, limit: Duration) -> Result<std::process::O
     }
 }
 
+/// What is said when vivo is too old to report in JSON. The setup card recognises it.
+pub const OLD_VIVO: &str = "This version of vivo cannot report in JSON. Update it with `vivo update`.";
+
 /// What `vivo status --json` printed, as the report, or why there is none.
 fn parse_output(stdout: &[u8], stderr: &[u8]) -> Result<Value, String> {
     let document: Option<Value> = serde_json::from_slice(stdout).ok().filter(Value::is_object);
@@ -84,7 +87,7 @@ fn parse_output(stdout: &[u8], stderr: &[u8]) -> Result<Value, String> {
         let said = said.trim();
         // clap's complaint about a flag an older vivo does not have.
         return Err(if said.is_empty() || said.contains("unexpected argument") {
-            "This version of vivo cannot report in JSON. Update it with `vivo update`.".to_string()
+            OLD_VIVO.to_string()
         } else {
             said.lines().last().unwrap_or(said).to_string()
         });
@@ -123,8 +126,47 @@ fn valid_task(report: Option<&Value>, name: &str) -> bool {
             .is_some_and(|tasks| tasks.iter().any(|t| t.get("name").and_then(Value::as_str) == Some(name)))
 }
 
+/// The launchd job that runs `task` (None: the default task), from the last status. Running a job through
+/// launchd gives it the macOS permissions the scheduled run has, so a backup started here is allowed to read
+/// exactly what the 03:00 one is, with nothing extra to grant Vivo itself.
+fn scheduled_unit(report: &Value, task: Option<&str>) -> Option<String> {
+    let schedules = report.get("schedules")?.as_array()?;
+    let find = |wanted: Option<&str>| {
+        schedules.iter().find(|s| {
+            s.get("backend").and_then(Value::as_str) == Some("launchd") && s.get("task").and_then(Value::as_str) == wanted
+        })
+    };
+    let default = report.get("default_task").and_then(Value::as_str);
+    let unit = match task {
+        None => find(None).or_else(|| default.and_then(|d| find(Some(d)))),
+        Some(name) => find(Some(name)).or_else(|| if default == Some(name) { find(None) } else { None }),
+    }?;
+    unit.get("unit")?.as_str().map(String::from)
+}
+
+/// A development build would start the installed vivo's job, not the build it is being tried with.
+fn kickstart_allowed() -> bool {
+    !cfg!(debug_assertions) || std::env::var_os("VIVO_TRAY_KICKSTART").is_some_and(|v| !v.is_empty())
+}
+
+/// Runs a launchd job now, unless it is already running.
+fn kickstart(unit: &str) -> Result<(), String> {
+    let uid = std::process::Command::new("/usr/bin/id").arg("-u").output().map_err(|e| e.to_string())?;
+    let uid = String::from_utf8_lossy(&uid.stdout).trim().to_string();
+    let output = std::process::Command::new("/bin/launchctl")
+        .args(["kickstart", &format!("gui/{uid}/{unit}")])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+}
+
 /// Starts a backup in the background and returns at once. No task means the default one.
-/// Its output goes to vivo's log, like a scheduled run's.
+/// A task with a schedule runs through its scheduled job; any other runs here, and needs Vivo itself to have
+/// the folder access it asks for. Either way its output goes to vivo's log.
 pub fn back_up(app: &AppHandle, task: Option<&str>) -> Result<(), String> {
     let latest = app.state::<Latest>().0.lock().map_err(|e| e.to_string())?.clone();
     if latest.as_ref().is_some_and(is_running) {
@@ -133,6 +175,16 @@ pub fn back_up(app: &AppHandle, task: Option<&str>) -> Result<(), String> {
     if let Some(name) = task {
         if !valid_task(latest.as_ref(), name) {
             return Err(format!("{name} is not one of your backup tasks."));
+        }
+    }
+
+    if kickstart_allowed() {
+        if let Some(unit) = latest.as_ref().and_then(|r| scheduled_unit(r, task)) {
+            match kickstart(&unit) {
+                Ok(()) => return Ok(()),
+                // Not loaded, say: running it here is still better than not running it.
+                Err(why) => eprintln!("could not start {unit} through launchd ({why}); running vivo directly"),
+            }
         }
     }
 
@@ -222,6 +274,35 @@ mod tests {
         assert!(!valid_task(Some(&report), "nope"));
         assert!(!valid_task(Some(&report), "-x"));
         assert!(!valid_task(None, "backup"));
+    }
+
+    fn scheduled() -> Value {
+        json!({
+            "default_task": "backup",
+            "schedules": [
+                { "task": null, "backend": "launchd", "unit": "dev.vivo.backup" },
+                { "task": "photos", "backend": "launchd", "unit": "dev.vivo.backup.photos" },
+                { "task": "docs", "backend": "cron", "unit": null }
+            ]
+        })
+    }
+
+    #[test]
+    fn a_task_with_a_schedule_runs_through_its_launchd_job() {
+        let report = scheduled();
+        assert_eq!(scheduled_unit(&report, Some("photos")).as_deref(), Some("dev.vivo.backup.photos"));
+        assert_eq!(scheduled_unit(&report, None).as_deref(), Some("dev.vivo.backup"));
+        // The default task is what the unnamed job runs.
+        assert_eq!(scheduled_unit(&report, Some("backup")).as_deref(), Some("dev.vivo.backup"));
+    }
+
+    #[test]
+    fn a_task_with_no_launchd_job_runs_directly() {
+        let report = scheduled();
+        assert_eq!(scheduled_unit(&report, Some("filecabinet")), None);
+        assert_eq!(scheduled_unit(&report, Some("docs")), None, "cron is not launchd");
+        assert_eq!(scheduled_unit(&json!({ "schedules": [] }), None), None);
+        assert_eq!(scheduled_unit(&json!({}), None), None);
     }
 
     #[test]
