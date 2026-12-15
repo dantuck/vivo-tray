@@ -24,6 +24,7 @@ export interface Task {
   remotes: Remote[];
   last_run: RunReport;
   running: boolean;
+  paused?: boolean;
   problems: number;
 }
 export interface Schedule { task: string | null; when: string | null; backend: string }
@@ -83,6 +84,7 @@ export interface TaskSetting {
   folders: string[];
   exclude: string[];
   schedule: string | null;
+  paused?: boolean;
   remotes: RemoteSetting[];
   calls: string[];
 }
@@ -93,6 +95,8 @@ export type Change =
   | { kind: 'add_task'; name: string; folder: string }
   | { kind: 'remove_task'; name: string }
   | { kind: 'set_default'; name: string }
+  | { kind: 'pause_task'; name: string }
+  | { kind: 'resume_task'; name: string }
   | { kind: 'add_folder'; task: string; path: string }
   | { kind: 'remove_folder'; task: string; path: string }
   | { kind: 'replace_folder'; task: string; from: string; to: string }

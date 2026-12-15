@@ -259,4 +259,24 @@ describe('the settings screen', () => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'add_remote', task: 'photos', ...remote } }]));
   });
+
+  it('pauses a task and shows when it is paused', async () => {
+    await open();
+    await fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'pause_task', name: 'photos' } }]));
+    expect(await screen.findByText('✓ Paused photos')).toBeTruthy();
+  });
+
+  it('offers to resume a paused task', async () => {
+    reply = (command) => (command === 'get_settings'
+      ? { ...settings, tasks: [{ ...settings.tasks[0], paused: true }] }
+      : command === 'change_config' ? 'ok' : report());
+    render(App);
+    const button = await screen.findByRole('button', { name: 'Settings' });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(button);
+    await fireEvent.click(await screen.findByText('1 folder · Paused'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(calls).toContainEqual(['change_config', { change: { kind: 'resume_task', name: 'photos' } }]));
+  });
 });

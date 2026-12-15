@@ -47,6 +47,8 @@
     switch (change.kind) {
       case 'add_task': return `Added ${change.name.trim()}`;
       case 'remove_task': return `Removed ${change.name}`;
+      case 'pause_task': return `Paused ${change.name}`;
+      case 'resume_task': return `Resumed ${change.name}`;
       case 'set_default': return `${change.name} is now the default`;
       case 'add_folder': return `Now backing up ${leaf(change.path)}`;
       case 'remove_folder': return `Stopped backing up ${leaf(change.path)}`;
@@ -179,8 +181,9 @@
               <span class="w-3 text-[10px] text-muted" aria-hidden="true">{open === task.name ? '▾' : '▸'}</span>
               <h2 class="m-0 text-[13px] font-semibold tracking-tight">{task.name}</h2>
               {#if task.name === settings.default_task}<span class="rounded-full bg-hover px-2 text-[10px] text-muted">default</span>{/if}
+              {#if task.paused}<span class="rounded-full bg-hover px-2 text-[10px] text-warn">paused</span>{/if}
               <span class="flex-1"></span>
-              <span class="text-[11px] text-muted">{task.has_backup ? `${plural(task.folders.length, 'folder')} · ${describeSchedule(task.schedule)}` : 'runs other tasks'}</span>
+              <span class="text-[11px] text-muted">{task.has_backup ? `${plural(task.folders.length, 'folder')} · ${task.paused ? 'Paused' : describeSchedule(task.schedule)}` : 'runs other tasks'}</span>
             </button>
 
             {#if open === task.name}
@@ -260,6 +263,9 @@
                   <button class="chip" onclick={() => { confirming = false; }}>Keep</button>
                   <button class="chip text-danger" disabled={busy} onclick={() => removeTask(task)}>Yes, remove it</button>
                 {:else}
+                  {#if task.has_backup}
+                    <button class="chip" disabled={busy} title={task.paused ? 'Schedule it again' : 'Stop scheduling it and skip it when a group runs it'} onclick={() => apply({ kind: task.paused ? 'resume_task' : 'pause_task', name: task.name })}>{task.paused ? 'Resume' : 'Pause'}</button>
+                  {/if}
                   {#if task.name !== settings.default_task}
                     <button class="chip" disabled={busy} title="The task that `vivo` runs when none is named" onclick={() => apply({ kind: 'set_default', name: task.name })}>Make default</button>
                   {/if}
