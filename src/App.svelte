@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Settings from './Settings.svelte';
+  import Notes from './Notes.svelte';
   import { ago, byUrgency, headline, orderTasks, percent, permissionBlocked, recoveryNeedsAttention, remoteName, scheduleLine, setupChecks } from './lib/summary';
   import {
     checkUpdate, getStatus, health, hidePanel, installUpdate, onCheckUpdate, onOpenSettings, onShown, onStatus, onStatusError, onUpdateFound, onUpdateProgress,
@@ -184,7 +185,7 @@
     {#if offer}
       <div class="mb-2 card rounded-xl px-3.5 py-3 text-xs ring-1 ring-accent" role="status">
         <p class="m-0 font-semibold">Vivo {offer.version} is available</p>
-        {#if offer.notes}<p class="m-0 mt-1 whitespace-pre-line break-words text-muted">{offer.notes}</p>{/if}
+        {#if offer.notes}<Notes notes={offer.notes} />{/if}
         <button class="run mt-2" disabled={working !== null} onclick={install}>{working ?? 'Install and restart'}{progress ? ` ${progress}` : ''}</button>
       </div>
     {/if}

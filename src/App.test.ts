@@ -131,11 +131,18 @@ describe('the panel', () => {
 
   it('shows an update and installs it when asked', async () => {
     reply = (command) => {
-      if (command === 'check_update') return { version: '0.2.0', notes: '### New\n- Something' };
+      if (command === 'check_update') return { version: '0.2.0', notes: '### New\n- Something with `code`\n- **Bold** item' };
       return command === 'get_status' ? report() : undefined;
     };
     render(App);
     expect(await screen.findByText('Vivo 0.2.0 is available')).toBeTruthy();
+    const notes = screen.getByTestId('notes');
+    expect(notes.textContent).not.toContain('###');
+    expect(notes.textContent).not.toContain('`');
+    expect(notes.textContent).not.toContain('**');
+    expect(notes.querySelectorAll('li').length).toBe(2);
+    expect(notes.querySelector('code')?.textContent).toBe('code');
+    expect(notes.querySelector('strong')?.textContent).toBe('Bold');
     await fireEvent.click(screen.getByRole('button', { name: 'Install and restart' }));
     expect(calls.some(([c]) => c === 'install_update')).toBe(true);
   });
