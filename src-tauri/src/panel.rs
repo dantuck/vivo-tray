@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Emitter, Manager, PhysicalPosition, Rect, WebviewWindow, Window, WindowEvent};
-use tauri_plugin_autostart::ManagerExt;
 
 use crate::notify;
 
@@ -35,8 +34,10 @@ pub fn init(app: &mut App) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let backup = MenuItem::with_id(app, "backup", "Back up now", true, None::<&str>)?;
     let log = MenuItem::with_id(app, "log", "Open log", true, None::<&str>)?;
+    // An agent an older version made gets the app's name and icon.
+    crate::login::refresh();
     // Off in development: it would register the throwaway debug build.
-    let starts = app.autolaunch().is_enabled().unwrap_or(false);
+    let starts = crate::login::is_enabled();
     let login = CheckMenuItem::with_id(app, "login", "Start at login", !cfg!(debug_assertions), starts, None::<&str>)?;
     let version = MenuItem::new(app, format!("Vivo {}", app.package_info().version), false, None::<&str>)?;
     let update = MenuItem::with_id(app, "update", CHECK, true, None::<&str>)?;
@@ -69,13 +70,11 @@ pub fn init(app: &mut App) -> tauri::Result<()> {
                 }
             }
             "login" => {
-                let launch = app.autolaunch();
-                let result = if launch.is_enabled().unwrap_or(false) { launch.disable() } else { launch.enable() };
-                if let Err(e) = result {
-                    eprintln!("could not change start at login: {e}");
+                if let Err(e) = crate::login::set_enabled(!crate::login::is_enabled()) {
+                    notify::send(app, "Could not change start at login", &e);
                 }
                 // The tick shows what is really registered.
-                let _ = login.set_checked(launch.is_enabled().unwrap_or(false));
+                let _ = login.set_checked(crate::login::is_enabled());
             }
             "update" => {
                 show(app, None);
