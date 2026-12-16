@@ -237,10 +237,23 @@ fn last_line(bytes: &[u8]) -> Option<String> {
     String::from_utf8_lossy(bytes).lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string)
 }
 
-/// Reads back a sample of a task's local repository (`vivo verify`) and says what it found. It locks the
-/// repository, so it never starts while a backup runs.
+/// Whether `url` is one of the off-site copies the last status listed for `task`, so only a remote the user
+/// has can be checked and its address is never read as an option.
+fn is_remote_of(report: Option<&Value>, task: &str, url: &str) -> bool {
+    !url.starts_with('-')
+        && report
+            .and_then(|r| r.get("tasks")?.as_array())
+            .and_then(|tasks| tasks.iter().find(|t| t.get("name").and_then(Value::as_str) == Some(task)))
+            .and_then(|t| t.get("remotes")?.as_array())
+            .is_some_and(|remotes| remotes.iter().any(|r| r.get("url").and_then(Value::as_str) == Some(url)))
+}
+
+/// Checks a task's repository with `vivo verify` and says what it found. Without `remote` it reads back a sample
+/// of the local repository; with one it checks that off-site copy's structure and indexes only (`--quick`), which
+/// downloads no data and so costs no transfer. Either way it takes a lock or reads a lot, so it never starts
+/// while a backup runs.
 #[tauri::command]
-pub async fn verify_task(app: AppHandle, task: String) -> Result<String, String> {
+pub async fn verify_task(app: AppHandle, task: String, remote: Option<String>) -> Result<String, String> {
     let known = app.state::<Latest>().0.lock().map_err(|e| e.to_string())?.clone();
     if known.as_ref().is_some_and(is_running) {
         return Err("A backup is running. Verify once it has finished.".to_string());
@@ -249,7 +262,14 @@ pub async fn verify_task(app: AppHandle, task: String) -> Result<String, String>
         return Err(format!("{task} is not one of your backup tasks."));
     }
     let mut command = Command::new(vivo_bin()?);
-    command.args(["verify", "--", &task]).env("PATH", search_path());
+    command.arg("verify");
+    if let Some(url) = &remote {
+        if !is_remote_of(known.as_ref(), &task, url) {
+            return Err(format!("{url} is not an off-site copy of {task}."));
+        }
+        command.args(["--from", url, "--quick"]);
+    }
+    command.args(["--", &task]).env("PATH", search_path());
     let output = finish(command, VERIFY).await?;
     if output.status.success() {
         return Ok(last_line(&output.stdout).unwrap_or_else(|| "Verified.".to_string()));
@@ -350,6 +370,18 @@ mod tests {
     fn a_verification_is_summed_up_by_its_last_line() {
         assert_eq!(last_line(b"checking\nno errors were found\n\nAll 1 repository is verified.\n\n").as_deref(), Some("All 1 repository is verified."));
         assert_eq!(last_line(b"  \n"), None);
+    }
+
+    #[test]
+    fn only_an_off_site_copy_the_task_has_can_be_checked() {
+        let report = serde_json::json!({ "tasks": [
+            { "name": "photos", "remotes": [{ "url": "b2:bucket:photos" }] },
+            { "name": "other", "remotes": [{ "url": "rustfs:https://host/other" }] },
+        ] });
+        assert!(is_remote_of(Some(&report), "photos", "b2:bucket:photos"));
+        assert!(!is_remote_of(Some(&report), "photos", "rustfs:https://host/other"));
+        assert!(!is_remote_of(Some(&report), "photos", "--full"));
+        assert!(!is_remote_of(None, "photos", "b2:bucket:photos"));
     }
 
     #[test]

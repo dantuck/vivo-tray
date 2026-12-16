@@ -84,7 +84,19 @@ describe('the panel', () => {
     await fireEvent.click(within(card).getByRole('button', { name: /photos/ }));
     await fireEvent.click(within(card).getByRole('button', { name: 'Verify now' }));
     expect(await within(card).findByText(/Verified just now · All 1 repository is verified\./)).toBeTruthy();
-    expect(calls.filter(([c]) => c === 'verify_task').map(([, a]) => a)).toEqual([{ task: 'photos' }]);
+    expect(calls.filter(([c]) => c === 'verify_task').map(([, a]) => a)).toEqual([{ task: 'photos', remote: null }]);
+  });
+
+  it('verifies an off-site copy on its own, without touching the local result', async () => {
+    const remote = { url: 'b2:bucket:photos', verdict: 'ok' as const, state: 'synced' as const, message: 'synced 2 hours ago', recovery: null, last_ok_at: 1 };
+    reply = (command) => (command === 'verify_task' ? 'All 1 repository is verified.' : command === 'get_snapshots' ? { repos: [] } : report({ tasks: [task('photos', { remotes: [remote] })] }));
+    render(App);
+    const card = await screen.findByRole('region', { name: 'photos' });
+    await fireEvent.click(within(card).getByRole('button', { name: /photos/ }));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Verify b2 bucket:photos' }));
+    expect(await within(card).findByText(/Verified just now · All 1 repository is verified\./)).toBeTruthy();
+    expect(calls.filter(([c]) => c === 'verify_task').map(([, a]) => a)).toEqual([{ task: 'photos', remote: 'b2:bucket:photos' }]);
+    expect(within(card).queryByText(/Not recorded yet|Checked/)).not.toBeNull();
   });
 
   it('says so when a verification finds a problem, and cannot start while a backup runs', async () => {

@@ -52,8 +52,9 @@ export const getStatus = (full: boolean) => invoke<Report>('get_status', { full 
 /** The snapshots of a task's local repository, for the history chart. */
 export interface SnapshotHistory { repos: Array<{ remote: boolean; error: string | null; snapshots: Array<{ id: string; time: number }> }> }
 export const getSnapshots = (task: string) => invoke<SnapshotHistory>('get_snapshots', { task });
-/** Reads back a sample of a task's local repository; resolves with vivo's verdict, rejects with what was wrong. */
-export const verifyTask = (task: string) => invoke<string>('verify_task', { task });
+/** Checks a task's local repository (a sample read back), or one of its off-site copies (its structure, nothing
+ *  downloaded). Resolves with vivo's verdict, rejects with what was wrong. */
+export const verifyTask = (task: string, remote: string | null = null) => invoke<string>('verify_task', { task, remote });
 /** Starts a backup in the background; no task means the default one. */
 export const runTask = (task: string | null) => invoke<void>('run_task', { task });
 export const openLog = () => invoke<void>('open_log');
