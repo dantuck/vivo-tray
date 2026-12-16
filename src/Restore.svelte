@@ -303,7 +303,7 @@
           <p class="m-0 mt-1">This copies <strong>everything</strong> from {when(snap)} into a folder. Your current files are not touched, but it can take a long time and a lot of disk space. If you only need a few files, go back and choose them.</p>
           <p class="m-0 mt-1.5 text-muted" role="status">
             {#if estimating}Working out how big it is…
-            {:else if estimate && estimate.bytes !== null}About <strong class="text-ink">{formatBytes(estimate.bytes)}</strong> in {(estimate.files ?? 0).toLocaleString()} files · {formatBytes(estimate.free)} free where it is going
+            {:else if estimate && estimate.bytes !== null}About <strong class="text-ink">{formatBytes(estimate.bytes)}</strong> in {(estimate.files ?? 0).toLocaleString()} files and folders · {formatBytes(estimate.free)} free where it is going
             {:else}Size unknown.{/if}
           </p>
           {#if !estimating && !spaceKnown}
