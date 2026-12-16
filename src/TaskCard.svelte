@@ -35,18 +35,21 @@
 
 
   // A verification does not change what vivo records, so what it found is kept here and shown in its place.
-  let verifying = $state(false);
-  let verified = $state<{ at: number; ok: boolean; message: string } | null>(null);
-  async function verify() {
-    verifying = true;
+  // `local` is the task's own repository; an off-site copy is keyed by its address.
+  let verifying = $state<string | null>(null);
+  let results = $state<Record<string, { at: number; ok: boolean; message: string }>>({});
+  async function verify(remote: string | null) {
+    const key = remote ?? 'local';
+    verifying = key;
     try {
-      verified = { at: Date.now() / 1000, ok: true, message: await verifyTask(task.name) };
+      results[key] = { at: Date.now() / 1000, ok: true, message: await verifyTask(task.name, remote) };
     } catch (e) {
-      verified = { at: Date.now() / 1000, ok: false, message: String(e) };
+      results[key] = { at: Date.now() / 1000, ok: false, message: String(e) };
     } finally {
-      verifying = false;
+      verifying = null;
     }
   }
+  const verified = $derived(results['local'] ?? null);
 </script>
 
 <section class="card rounded-xl" id={`task-${task.name}`} aria-label={task.name}>
@@ -78,7 +81,19 @@
       {#each byUrgency(task.remotes) as remote (remote.url)}
         {@const f = freshness(remote.last_ok_at, now, limit)}
         <div class="mt-1.5">
-          <p class={`m-0 text-xs break-words ${colour[remote.verdict]}`}>{dot(remote.verdict)} <span class="text-ink">{remoteName(remote.url)}</span> · {remote.message}</p>
+          <div class="flex items-start gap-2">
+            <p class={`m-0 min-w-0 flex-1 text-xs break-words ${colour[remote.verdict]}`}>{dot(remote.verdict)} <span class="text-ink">{remoteName(remote.url)}</span> · {remote.message}</p>
+            <button
+              class="chip -mt-0.5" disabled={busy || verifying !== null} aria-label={`Verify ${remoteName(remote.url)}`}
+              title="Checks the structure of this off-site copy without downloading its data" onclick={() => verify(remote.url)}
+            >{verifying === remote.url ? 'Verifying…' : 'Verify'}</button>
+          </div>
+          {#if results[remote.url] || verifying === remote.url}
+            {@const r = results[remote.url]}
+            <p class={`m-0 ml-4 mt-0.5 text-xs break-words ${verifying === remote.url ? 'text-accent' : r?.ok ? 'text-ok' : 'text-danger'}`} role="status">
+              {#if verifying === remote.url}Verifying…{:else if r}{r.ok ? `Verified ${ago(now - r.at)}` : 'Verification failed'} · {r.message}{/if}
+            </p>
+          {/if}
           {#if f}<div class="ml-4 mt-1 h-0.5 overflow-hidden rounded-full bg-hover"><div class={`h-full rounded-full ${fill[f.verdict]}`} style={`width: ${Math.max(4, Math.round(f.fraction * 100))}%`}></div></div>{/if}
           {#if recoveryNeedsAttention(remote) && remote.recovery}
             <p class={`m-0 ml-4 mt-0.5 text-xs ${colour[remote.recovery.verdict]}`}>Recovery copy · {remote.recovery.message}</p>
@@ -86,16 +101,16 @@
         </div>
       {/each}
       <dl class="m-0 mt-2 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-0.5 text-xs">
-        {#if next !== null}<dt class="text-muted">Next backup</dt><dd class="m-0">{describeNext(next, now)}{#if schedule?.via}<span class="text-muted"> · runs with {schedule.via}</span>{/if}</dd>{/if}
+        {#if next !== null}<dt class="text-muted">Next backup</dt><dd class="m-0">{describeNext(next, now)}{#if schedule?.via}{' '}<span class="text-muted">· runs with {schedule.via}</span>{/if}</dd>{/if}
         <dt class="text-muted">Integrity</dt>
         <dd class="m-0 flex items-center gap-2">
-          <span class={`min-w-0 flex-1 break-words ${verifying ? 'text-accent' : verified ? (verified.ok ? 'text-ok' : 'text-danger') : checked?.verdict === 'note' ? 'text-warn' : ''}`} role="status">
-            {#if verifying}Verifying…
+          <span class={`min-w-0 flex-1 break-words ${verifying === 'local' ? 'text-accent' : verified ? (verified.ok ? 'text-ok' : 'text-danger') : checked?.verdict === 'note' ? 'text-warn' : ''}`} role="status">
+            {#if verifying === 'local'}Verifying…
             {:else if verified}{verified.ok ? `Verified ${ago(now - verified.at)}` : 'Verification failed'} · {verified.message}
             {:else if checked}Checked {ago(now - checked.at)}
             {:else}<span class="text-muted">Not recorded yet</span>{/if}
           </span>
-          <button class="chip" disabled={busy || verifying} onclick={verify} title="Reads back a sample of this task's local backup to confirm it is intact">{verifying ? 'Verifying…' : 'Verify now'}</button>
+          <button class="chip" disabled={busy || verifying !== null} onclick={() => verify(null)} title="Reads back a sample of this task's local backup to confirm it is intact">{verifying === 'local' ? 'Verifying…' : 'Verify now'}</button>
         </dd>
       </dl>
       {#if task.last_run.message}
