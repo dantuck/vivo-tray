@@ -32,3 +32,17 @@ describe('restore helpers', () => {
     expect(describeItems(['/a/b.txt', '/c', '/d'])).toBe('b.txt and 2 more');
   });
 });
+
+import { atLeast, canRestore } from './vivo';
+describe('which vivo can restore', () => {
+  it('needs the vivo that can browse a snapshot', () => {
+    expect(atLeast('0.22.0', '0.22.0')).toBe(true);
+    expect(atLeast('0.21.9', '0.22.0')).toBe(false);
+    expect(atLeast('1.0.0', '0.22.0')).toBe(true);
+    expect(atLeast('0.22.1-rc.1', '0.22.0')).toBe(true);
+    expect(atLeast(undefined, '0.22.0')).toBe(false);
+    expect(atLeast('weird', '0.22.0')).toBe(false);
+    expect(canRestore({ vivo_version: '0.21.0' })).toBe(false);
+    expect(canRestore({ vivo_version: '0.22.0' })).toBe(true);
+  });
+});

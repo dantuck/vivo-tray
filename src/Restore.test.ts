@@ -61,6 +61,19 @@ describe('restoring a whole snapshot', () => {
     expect((screen.getByRole('button', { name: 'Restore everything' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('does not go ahead blind when the room could not be checked, unless told to', async () => {
+    const roomy = reply;
+    reply = (c, a) => { if (c === 'restore_estimate') throw new Error('timed out'); return roomy(c, a); };
+    open();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Everything…' }));
+    await fireEvent.input(await screen.findByLabelText(/Type/), { target: { value: 'photos' } });
+    const go = screen.getByRole('button', { name: 'Restore everything' }) as HTMLButtonElement;
+    const skip = await screen.findByLabelText(/could not check for free space/);
+    expect(go.disabled).toBe(true);
+    await fireEvent.click(skip);
+    expect(go.disabled).toBe(false);
+  });
+
   it('is not offered while a backup runs', async () => {
     open({ busy: true });
     expect(((await screen.findByRole('button', { name: 'Everything…' })) as HTMLButtonElement).disabled).toBe(true);

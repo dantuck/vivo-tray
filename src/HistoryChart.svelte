@@ -5,7 +5,7 @@
 
   /** Snapshots per day over the last month; hover or focus a bar to read it. A day with none, inside a stretch
    *  longer than the schedule explains, is marked as a gap. */
-  let { history, now, intervalHours, onpick }: { history: SnapshotHistory; now: number; intervalHours: number; onpick?: (dayStart: number) => void } = $props();
+  let { history, now, intervalHours, onpick }: { history: SnapshotHistory; now: number; intervalHours: number; onpick?: ((dayStart: number) => void) | undefined } = $props();
 
   const days = $derived(snapshotDays(history, now, 30));
   const top = $derived(Math.max(1, ...days.map((d) => d.count)));

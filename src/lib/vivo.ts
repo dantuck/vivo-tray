@@ -150,3 +150,21 @@ export const chooseFolder = (purpose: 'restore' | null = null) => invoke<string 
 export const suggestFolders = (input: string) => invoke<string[]>('suggest_folders', { input });
 /** The menu's "Settings…". */
 export const onOpenSettings = (handle: () => void): Promise<UnlistenFn> => listen('open-settings', handle);
+
+/** The vivo that first has what the restore screen asks of it (`snapshots --list`, `restore --dry-run`). */
+export const RESTORE_VIVO = '0.22.0';
+/** Whether `version` (such as `0.21.0`) is at least `needed`. */
+export function atLeast(version: string | undefined, needed: string): boolean {
+  const parse = (v: string) => v.split('-')[0]!.split('.').map((n) => Number.parseInt(n, 10));
+  if (!version) return false;
+  const have = parse(version);
+  const want = parse(needed);
+  for (let i = 0; i < 3; i++) {
+    const a = have[i], b = want[i] ?? 0;
+    if (Number.isNaN(a) || a === undefined) return false;
+    if (a !== b) return a > b;
+  }
+  return true;
+}
+/** Restoring needs the vivo that can browse a snapshot. */
+export const canRestore = (report: { vivo_version?: string } | null | undefined): boolean => atLeast(report?.vivo_version, RESTORE_VIVO);

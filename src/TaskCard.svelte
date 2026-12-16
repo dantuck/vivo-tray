@@ -3,7 +3,7 @@
   import Meter from './Meter.svelte';
   import { ageCaption, describeNext, freshness, intervalHours, lastChecked, nextRun, remoteBehind, scheduleFor, taskFreshness } from './lib/insight';
   import { ago, byUrgency, permissionBlocked, recoveryNeedsAttention, remoteName } from './lib/summary';
-  import { openPrivacy, verifyTask, type Report, type SnapshotHistory, type Task, type Verdict } from './lib/vivo';
+  import { RESTORE_VIVO, canRestore, openPrivacy, verifyTask, type Report, type SnapshotHistory, type Task, type Verdict } from './lib/vivo';
 
   let { task, report, now, busy, open, history, ontoggle, onbackup, onrestore, onnotice }: {
     task: Task; report: Report; now: number; busy: boolean; open: boolean; history: SnapshotHistory | null;
@@ -50,6 +50,7 @@
     }
   }
   const verified = $derived(results['local'] ?? null);
+  const restorable = $derived(canRestore(report));
 </script>
 
 <section class="card rounded-xl" id={`task-${task.name}`} aria-label={task.name}>
@@ -126,11 +127,11 @@
         <p class="m-0 mt-1 text-xs text-warn">Note · {warning}</p>
       {/each}
       {#if history && history.repos.some((r) => !r.remote && r.snapshots.length > 0)}
-        <div class="mt-2.5 border-t border-line pt-2"><HistoryChart {history} {now} intervalHours={intervalHours(when, limit)} onpick={(day) => onrestore(day)} /></div>
+        <div class="mt-2.5 border-t border-line pt-2"><HistoryChart {history} {now} intervalHours={intervalHours(when, limit)} onpick={restorable ? (day) => onrestore(day) : undefined} /></div>
       {/if}
       <div class="mt-2 flex items-center gap-2">
-        <button class="chip" onclick={() => onrestore(null)} title="Get files or folders back from a snapshot">Restore…</button>
-        <span class="text-[11px] text-muted">Browse snapshots and get files back</span>
+        <button class="chip" disabled={!restorable} onclick={() => onrestore(null)} title="Get files or folders back from a snapshot">Restore…</button>
+        <span class="text-[11px] text-muted">{restorable ? 'Browse snapshots and get files back' : `Restoring needs vivo ${RESTORE_VIVO} or newer: run vivo update`}</span>
       </div>
     </div>
   {/if}
