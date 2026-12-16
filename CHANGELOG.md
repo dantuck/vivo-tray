@@ -3,6 +3,14 @@
 <!-- Newest first. scripts/release.mjs reads this: "## x.y.z - YYYY-MM-DD", then "### Heading" and one "- item" per line.
      Write for people who use Vivo, not for developers. `backticks` are the only formatting. -->
 
+## 0.3.3 - 2026-12-16
+
+### Better
+- A backup with no schedule of its own now shows the right "Next backup" time. If it runs as part of a group, Vivo says which group runs it; if nothing runs it, it no longer guesses.
+
+### Needs
+- vivo 0.21.0 or newer for that. Run `vivo update` to get it. With an older vivo the panel works as before.
+
 ## 0.3.2 - 2026-12-15
 
 ### New
