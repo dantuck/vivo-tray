@@ -3,6 +3,17 @@
 <!-- Newest first. scripts/release.mjs reads this: "## x.y.z - YYYY-MM-DD", then "### Heading" and one "- item" per line.
      Write for people who use Vivo, not for developers. `backticks` are the only formatting. -->
 
+## 0.4.0 - 2026-12-16
+
+### New
+- You can now get files back from your backups. Click **Restore…** on a backup, or a bar in its history chart, then pick a snapshot, browse it and tick the files or folders you want.
+- Restored files go into a new folder unless you choose otherwise. Putting them back where they came from asks you to say what happens to files already there, and **Preview** shows what would happen without writing anything.
+- **Everything…** copies a whole snapshot into a new or empty folder, after checking there is room.
+- If a backup has an off-site copy, you can restore from that instead of this Mac.
+
+### Needs
+- vivo 0.22.0 or newer to restore. Run `vivo update` to get it. With an older vivo the Restore buttons are turned off and the rest works as before.
+
 ## 0.3.3 - 2026-12-16
 
 ### Better
