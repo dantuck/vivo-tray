@@ -4,6 +4,7 @@ mod config;
 mod login;
 mod notify;
 mod panel;
+mod restore;
 mod setup;
 mod update;
 mod vivo;
@@ -26,12 +27,19 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(panel::Panel::default())
         .manage(vivo::Latest::default())
+        .manage(restore::Restoring::default())
+        .manage(restore::Restored::default())
         .invoke_handler(tauri::generate_handler![
             vivo::get_status,
             vivo::get_snapshots,
             vivo::verify_task,
             vivo::run_task,
             vivo::open_log,
+            restore::list_snapshot_files,
+            restore::restore_estimate,
+            restore::restore_snapshot,
+            restore::cancel_restore,
+            restore::reveal_restored,
             config::get_settings,
             config::change_config,
             config::choose_folder,

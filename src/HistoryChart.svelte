@@ -1,10 +1,11 @@
 <script lang="ts">
   import { dayLabel, gapWindowDays, inGap, longestGap, oldestSnapshot, snapshotCount, snapshotDays, snapshotGaps, span } from './lib/insight';
+  import { plural } from './lib/summary';
   import type { SnapshotHistory } from './lib/vivo';
 
   /** Snapshots per day over the last month; hover or focus a bar to read it. A day with none, inside a stretch
    *  longer than the schedule explains, is marked as a gap. */
-  let { history, now, intervalHours }: { history: SnapshotHistory; now: number; intervalHours: number } = $props();
+  let { history, now, intervalHours, onpick }: { history: SnapshotHistory; now: number; intervalHours: number; onpick?: (dayStart: number) => void } = $props();
 
   const days = $derived(snapshotDays(history, now, 30));
   const top = $derived(Math.max(1, ...days.map((d) => d.count)));
@@ -15,7 +16,6 @@
   const windowDays = $derived(gapWindowDays(intervalHours));
   let hovered = $state<number | null>(null);
 
-  const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
   const caption = $derived.by(() => {
     if (hovered === null) return `${plural(total, 'restore point')}${oldest !== null ? ` · reaches back ${span(now - oldest)}` : ''}`;
     const d = days[hovered]!;
@@ -29,9 +29,10 @@
   <div class="flex h-8 items-end gap-px" role="group" aria-label="Snapshots per day, last 30 days" onmouseleave={() => { hovered = null; }}>
     {#each days as day, i (day.start)}
       <button
-        class="flex h-full flex-1 cursor-default items-end border-0 bg-transparent p-0"
-        aria-label={`${dayLabel(day.start)}: ${plural(day.count, 'snapshot')}`}
+        class={`flex h-full flex-1 items-end border-0 bg-transparent p-0 ${day.count > 0 && onpick ? 'cursor-pointer' : 'cursor-default'}`}
+        aria-label={`${dayLabel(day.start)}: ${plural(day.count, 'snapshot')}${day.count > 0 && onpick ? ', choose one to restore from' : ''}`}
         onmouseenter={() => { hovered = i; }} onfocus={() => { hovered = i; }}
+        onclick={() => { if (day.count > 0) onpick?.(day.start); }}
       >
         <div
           class={`w-full rounded-sm ${day.count > 0 ? (hovered === i ? 'bg-accent' : 'bg-ok opacity-80') : inGap(gaps, day.start, day.end) ? 'bg-warn opacity-70' : 'bg-hover'}`}
@@ -40,7 +41,7 @@
       </button>
     {/each}
   </div>
-  <p class="m-0 mt-0.5 flex justify-between text-[10px] text-muted"><span>{dayLabel(days[0]!.start)} · older snapshots are thinned by retention</span><span>today</span></p>
+  <p class="m-0 mt-0.5 flex justify-between text-[10px] text-muted"><span>{dayLabel(days[0]!.start)} · older snapshots are thinned by retention{onpick ? ' · click a day to restore from it' : ''}</span><span>today</span></p>
   <p class={`m-0 mt-1 text-[11px] ${worst ? 'text-warn' : 'text-muted'}`}>
     {#if worst}Longest gap: {span(worst.to - worst.from)} ({dayLabel(worst.from)} – {dayLabel(worst.to)}){:else}No gaps in the last {windowDays} days{/if}
   </p>

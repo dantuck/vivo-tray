@@ -52,8 +52,31 @@ export interface Report {
 /** Asks vivo for its status. A full one reads the backup repositories, so it takes a few seconds. */
 export const getStatus = (full: boolean) => invoke<Report>('get_status', { full });
 /** The snapshots of a task's local repository, for the history chart. */
-export interface SnapshotHistory { repos: Array<{ remote: boolean; error: string | null; snapshots: Array<{ id: string; time: number }> }> }
-export const getSnapshots = (task: string) => invoke<SnapshotHistory>('get_snapshots', { task });
+export interface SnapshotHistory { repos: Array<{ remote: boolean; url?: string; error: string | null; snapshots: Array<{ id: string; time: number; paths?: string[] }> }> }
+/** `remote` reads the off-site copies instead, which goes over the network. */
+export const getSnapshots = (task: string, remote = false) => invoke<SnapshotHistory>('get_snapshots', remote ? { task, remote: true } : { task });
+
+/** One thing inside a snapshot. */
+export interface Entry { name: string; path: string; kind: string; size: number | null; mtime: number | null }
+export interface Listing { snapshot: string; dir: string; from: string; truncated: boolean; entries: Entry[] }
+/** What is directly inside a folder of a snapshot; `from` is an off-site copy's address, none for the local repository. */
+export const listSnapshotFiles = (task: string, snapshot: string, dir: string, from: string | null) => invoke<Listing>('list_snapshot_files', { task, snapshot, dir, from });
+/** How big a whole snapshot is when restored, and how much room there is where it would go. */
+export interface Estimate { bytes: number | null; files: number | null; free: number | null; place: string }
+export const restoreEstimate = (task: string, snapshot: string, from: string | null, folder: string | null) => invoke<Estimate>('restore_estimate', { task, snapshot, from, folder });
+
+export type Destination = { kind: 'new' } | { kind: 'folder'; path: string } | { kind: 'original' };
+export type Overwrite = 'always' | 'if-changed' | 'if-newer' | 'never';
+export interface RestoreRequest {
+  task: string; snapshot: string; from: string | null; paths: string[]; destination: Destination;
+  overwrite: Overwrite | null; verify: boolean; dry_run: boolean; confirm: string | null;
+}
+export interface RestoreResult { dry_run: boolean; whole: boolean; target: string; shown: string; summary: string | null; preview: string[] }
+/** Restores, or with `dry_run` only says what it would. Rejects with what was wrong. */
+export const restoreSnapshot = (request: RestoreRequest) => invoke<RestoreResult>('restore_snapshot', { request });
+export const cancelRestore = () => invoke<void>('cancel_restore');
+/** Shows what the last restore wrote in Finder. */
+export const revealRestored = () => invoke<void>('reveal_restored');
 /** Checks a task's local repository (a sample read back), or one of its off-site copies (its structure, nothing
  *  downloaded). Resolves with vivo's verdict, rejects with what was wrong. */
 export const verifyTask = (task: string, remote: string | null = null) => invoke<string>('verify_task', { task, remote });
@@ -121,7 +144,7 @@ export type Change =
 export const getSettings = () => invoke<Settings>('get_settings');
 export const changeConfig = (change: Change) => invoke<string>('change_config', { change });
 /** Asks macOS for a folder; null when cancelled. */
-export const chooseFolder = () => invoke<string | null>('choose_folder');
+export const chooseFolder = (purpose: 'restore' | null = null) => invoke<string | null>('choose_folder', { purpose });
 
 /** Folders that start with what has been typed. */
 export const suggestFolders = (input: string) => invoke<string[]>('suggest_folders', { input });

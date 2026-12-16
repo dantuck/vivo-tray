@@ -185,9 +185,14 @@ pub async fn suggest_folders(input: String) -> Result<Vec<String>, String> {
 
 /// Asks macOS for a folder. The panel hides when it loses focus, so it is shown again afterwards.
 #[tauri::command]
-pub async fn choose_folder(window: WebviewWindow) -> Result<Option<String>, String> {
+pub async fn choose_folder(window: WebviewWindow, purpose: Option<String>) -> Result<Option<String>, String> {
     let app = window.app_handle().clone();
-    let script = r#"POSIX path of (choose folder with prompt "Choose a folder to back up")"#;
+    // Fixed wording: nothing from the web view goes into the script.
+    let script = if purpose.as_deref() == Some("restore") {
+        r#"POSIX path of (choose folder with prompt "Choose a folder to restore into")"#
+    } else {
+        r#"POSIX path of (choose folder with prompt "Choose a folder to back up")"#
+    };
     let mut command = Command::new("/usr/bin/osascript");
     command.args(["-e", script]);
     let output = finish(command, Duration::from_secs(600)).await?;

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-snapshot-files"
+description = "Enables the list_snapshot_files command without any pre-configured scope."
+commands.allow = ["list_snapshot_files"]
+
+[[permission]]
+identifier = "deny-list-snapshot-files"
+description = "Denies the list_snapshot_files command without any pre-configured scope."
+commands.deny = ["list_snapshot_files"]

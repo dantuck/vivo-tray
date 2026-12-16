@@ -16,9 +16,9 @@ use tokio::process::Command;
 /// The version of `vivo status --json` this app reads.
 const SCHEMA: u64 = 1;
 /// Without reading the backup repositories.
-const LIGHT: Duration = Duration::from_secs(20);
+pub const LIGHT: Duration = Duration::from_secs(20);
 /// Reading them takes a few seconds for each repository.
-const FULL: Duration = Duration::from_secs(180);
+pub const FULL: Duration = Duration::from_secs(180);
 /// Reading back a sample of a repository's data.
 const VERIFY: Duration = Duration::from_secs(600);
 
@@ -82,7 +82,7 @@ pub async fn finish(mut command: Command, limit: Duration) -> Result<std::proces
 pub const OLD_VIVO: &str = "This version of vivo cannot report in JSON. Update it with `vivo update`.";
 
 /// What `vivo status --json` printed, as the report, or why there is none.
-fn parse_output(stdout: &[u8], stderr: &[u8]) -> Result<Value, String> {
+pub fn parse_output(stdout: &[u8], stderr: &[u8]) -> Result<Value, String> {
     let document: Option<Value> = serde_json::from_slice(stdout).ok().filter(Value::is_object);
     let Some(document) = document else {
         let said = String::from_utf8_lossy(stderr);
@@ -115,13 +115,18 @@ pub async fn status(full: bool) -> Result<Value, String> {
     parse_output(&output.stdout, &output.stderr)
 }
 
+/// The newest status that was read, if any.
+pub fn latest(app: &AppHandle) -> Result<Option<Value>, String> {
+    Ok(app.state::<Latest>().0.lock().map_err(|e| e.to_string())?.clone())
+}
+
 /// Whether a run is in progress, by the last status.
 pub fn is_running(report: &Value) -> bool {
     report.get("running").and_then(Value::as_array).is_some_and(|runs| !runs.is_empty())
 }
 
 /// A task the last status listed. A name that starts with `-` could be read as an option, so it is never run.
-fn valid_task(report: Option<&Value>, name: &str) -> bool {
+pub fn valid_task(report: Option<&Value>, name: &str) -> bool {
     !name.starts_with('-')
         && report
             .and_then(|r| r.get("tasks")?.as_array())
@@ -170,7 +175,7 @@ fn kickstart(unit: &str) -> Result<(), String> {
 /// A task with a schedule runs through its scheduled job; any other runs here, and needs Vivo itself to have
 /// the folder access it asks for. Either way its output goes to vivo's log.
 pub fn back_up(app: &AppHandle, task: Option<&str>) -> Result<(), String> {
-    let latest = app.state::<Latest>().0.lock().map_err(|e| e.to_string())?.clone();
+    let latest = latest(app)?;
     if latest.as_ref().is_some_and(is_running) {
         return Err("A backup is already running.".to_string());
     }
@@ -221,25 +226,30 @@ pub async fn get_status(app: AppHandle, full: bool) -> Result<Value, String> {
 /// When the snapshots of a task's local repository were taken, for the panel's history chart. Only a task
 /// the last status listed may be asked for.
 #[tauri::command]
-pub async fn get_snapshots(app: AppHandle, task: String) -> Result<Value, String> {
-    let known = app.state::<Latest>().0.lock().map_err(|e| e.to_string())?.clone();
+pub async fn get_snapshots(app: AppHandle, task: String, remote: Option<bool>) -> Result<Value, String> {
+    let known = latest(&app)?;
     if !valid_task(known.as_ref(), &task) {
         return Err(format!("{task} is not a task vivo knows."));
     }
     let mut command = Command::new(vivo_bin()?);
-    command.args(["snapshots", "--json", "--", &task]).env("PATH", search_path());
-    let output = finish(command, LIGHT).await?;
+    command.args(["snapshots", "--json"]);
+    // The off-site copies instead of the local repository; reading them goes over the network.
+    if remote == Some(true) {
+        command.arg("--remote");
+    }
+    command.args(["--", &task]).env("PATH", search_path());
+    let output = finish(command, if remote == Some(true) { FULL } else { LIGHT }).await?;
     parse_output(&output.stdout, &output.stderr)
 }
 
 /// The last line anything printed: for `vivo verify` that is its verdict ("All 1 repository is verified.").
-fn last_line(bytes: &[u8]) -> Option<String> {
+pub fn last_line(bytes: &[u8]) -> Option<String> {
     String::from_utf8_lossy(bytes).lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string)
 }
 
 /// Whether `url` is one of the off-site copies the last status listed for `task`, so only a remote the user
 /// has can be checked and its address is never read as an option.
-fn is_remote_of(report: Option<&Value>, task: &str, url: &str) -> bool {
+pub fn is_remote_of(report: Option<&Value>, task: &str, url: &str) -> bool {
     !url.starts_with('-')
         && report
             .and_then(|r| r.get("tasks")?.as_array())
@@ -254,7 +264,7 @@ fn is_remote_of(report: Option<&Value>, task: &str, url: &str) -> bool {
 /// while a backup runs.
 #[tauri::command]
 pub async fn verify_task(app: AppHandle, task: String, remote: Option<String>) -> Result<String, String> {
-    let known = app.state::<Latest>().0.lock().map_err(|e| e.to_string())?.clone();
+    let known = latest(&app)?;
     if known.as_ref().is_some_and(is_running) {
         return Err("A backup is running. Verify once it has finished.".to_string());
     }

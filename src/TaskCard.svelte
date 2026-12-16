@@ -5,9 +5,9 @@
   import { ago, byUrgency, permissionBlocked, recoveryNeedsAttention, remoteName } from './lib/summary';
   import { openPrivacy, verifyTask, type Report, type SnapshotHistory, type Task, type Verdict } from './lib/vivo';
 
-  let { task, report, now, busy, open, history, ontoggle, onbackup, onnotice }: {
+  let { task, report, now, busy, open, history, ontoggle, onbackup, onrestore, onnotice }: {
     task: Task; report: Report; now: number; busy: boolean; open: boolean; history: SnapshotHistory | null;
-    ontoggle: () => void; onbackup: () => void; onnotice: (message: string) => void;
+    ontoggle: () => void; onbackup: () => void; onrestore: (day: number | null) => void; onnotice: (message: string) => void;
   } = $props();
 
   const colour: Record<Verdict, string> = { ok: 'text-ok', note: 'text-warn', problem: 'text-danger' };
@@ -126,8 +126,12 @@
         <p class="m-0 mt-1 text-xs text-warn">Note · {warning}</p>
       {/each}
       {#if history && history.repos.some((r) => !r.remote && r.snapshots.length > 0)}
-        <div class="mt-2.5 border-t border-line pt-2"><HistoryChart {history} {now} intervalHours={intervalHours(when, limit)} /></div>
+        <div class="mt-2.5 border-t border-line pt-2"><HistoryChart {history} {now} intervalHours={intervalHours(when, limit)} onpick={(day) => onrestore(day)} /></div>
       {/if}
+      <div class="mt-2 flex items-center gap-2">
+        <button class="chip" onclick={() => onrestore(null)} title="Get files or folders back from a snapshot">Restore…</button>
+        <span class="text-[11px] text-muted">Browse snapshots and get files back</span>
+      </div>
     </div>
   {/if}
 </section>

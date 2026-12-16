@@ -8,6 +8,9 @@ export function ago(secs: number): string {
   return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
 }
 
+/** `1 snapshot`, `2 snapshots`. */
+export const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 /** `rustfs:https://host/bucket` becomes `host/bucket`; `b2:bucket:path` becomes `b2 bucket:path`. */
 export function remoteName(url: string): string {
   const rest = url.replace(/^[a-z0-9]+:(?=https?:)/i, '').replace(/^https?:\/\//, '');
