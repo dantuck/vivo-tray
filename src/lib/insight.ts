@@ -99,16 +99,23 @@ export function ageCaption(fresh: Freshness, maxAgeHours: number): string {
 
 export interface Scheduled { when: string; /** The group that runs it, when the task has no schedule of its own. */ via: string | null }
 
-/** What runs `task`: its own schedule, the unnamed one when it is the default task, or, when the default is a group
- *  (vivo's report lists only tasks that back up something), the unnamed one on behalf of the group. */
+/** What runs `task`: its own schedule, the unnamed one when it is the default task, or the schedule of a group that
+ *  calls it. A current vivo says which groups (`runs_with`); an older one does not, and the report lists only tasks
+ *  that back up something, so then the unnamed schedule is taken to be the default group's, which is a guess. */
 export function scheduleFor(report: Report, task: Task): Scheduled | null {
   const own = report.schedules.find((s) => s.task === task.name)?.when;
   if (own) return { when: own, via: null };
   const unnamed = report.schedules.find((s) => s.task === null)?.when;
-  if (!unnamed) return null;
+  if (report.default_task === task.name && unnamed) return { when: unnamed, via: null };
+  if (task.runs_with) {
+    for (const runner of task.runs_with) {
+      const when = report.schedules.find((s) => (s.task ?? report.default_task) === runner)?.when;
+      if (when) return { when, via: runner };
+    }
+    return null;
+  }
   const fallback = report.default_task;
-  if (fallback === task.name) return { when: unnamed, via: null };
-  return fallback && !report.tasks.some((t) => t.name === fallback) ? { when: unnamed, via: fallback } : null;
+  return unnamed && fallback && !report.tasks.some((t) => t.name === fallback) ? { when: unnamed, via: fallback } : null;
 }
 
 /** The next time a `daily 03:00` / `weekly mon 03:00` schedule fires after `now`, in seconds. */

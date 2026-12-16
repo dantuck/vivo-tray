@@ -27,6 +27,8 @@ export interface Task {
   last_run: RunReport;
   running: boolean;
   paused?: boolean;
+  /** The scheduled tasks that run this one by calling it. Missing from a vivo older than the field. */
+  runs_with?: string[];
   /** When each step last finished, in seconds; a step vivo has never run is missing. */
   steps?: { check?: number | null; forget?: number | null; sync?: number | null };
   problems: number;
