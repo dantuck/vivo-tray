@@ -15,6 +15,8 @@ It needs a "Developer ID Application" certificate, a `notarytool` keychain profi
 
 Installed copies read `https://github.com/dantuck/vivo-tray/releases/latest/download/latest.json`, which is the file `publish-release` uploads next to the `.dmg`. The repository has to be public for that address to work without signing in.
 
+`publish-release` also uploads the disk image a second time as `Vivo.dmg`, so `https://github.com/dantuck/vivo-tray/releases/latest/download/Vivo.dmg` is always the newest build. The website's download button links that address; the versioned name changes every release and would go stale there.
+
 ## The updater key (once)
 
 Without this, no release can be made that installed copies will accept.
