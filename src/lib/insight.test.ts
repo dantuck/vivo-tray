@@ -106,6 +106,19 @@ describe('scheduleFor', () => {
   it('knows nothing when the default is itself a listed task that is another one', () => {
     expect(scheduleFor(report(['backup', 'other']), task({ name: 'other' }))).toBeNull();
   });
+  it('trusts what vivo says runs a task, and guesses only when vivo does not say', () => {
+    const r = report(['photos', 'filecabinet', 'lonely']);
+    // Told: backup runs it, so its time is the unnamed schedule's.
+    expect(scheduleFor(r, task({ name: 'filecabinet', runs_with: ['backup'] }))).toEqual({ when: 'daily 03:00', via: 'backup' });
+    // Told: nothing runs it, so the guess about the default group is not made.
+    expect(scheduleFor(r, task({ name: 'lonely', runs_with: [] }))).toBeNull();
+    // Not told (an older vivo): the guess.
+    expect(scheduleFor(r, task({ name: 'lonely' }))).toEqual({ when: 'daily 03:00', via: 'backup' });
+  });
+  it('finds a named group\'s own schedule through runs_with', () => {
+    const r = { default_task: 'backup', tasks: [task({ name: 'a' })], schedules: [{ task: 'nightly', when: 'weekly sun 04:00', backend: 'launchd' }] } as Report;
+    expect(scheduleFor(r, task({ name: 'a', runs_with: ['nightly'] }))).toEqual({ when: 'weekly sun 04:00', via: 'nightly' });
+  });
 });
 
 describe('integrity check', () => {
