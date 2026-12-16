@@ -1,6 +1,6 @@
 [package]
 name = "vivo-tray"
-version = "0.3.1"
+version = "0.3.2"
 description = "Menu bar status for the vivo backup tool"
 edition = "2021"
 
