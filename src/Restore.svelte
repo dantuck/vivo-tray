@@ -101,6 +101,8 @@
   let typed = $state('');
   let estimate = $state<Estimate | null>(null);
   let estimating = $state(false);
+  // Set when the room could not be worked out and the person restores anyway.
+  let skipSpace = $state(false);
   let preview = $state<RestoreResult | null>(null);
   // What the preview was made for: change anything and it no longer applies.
   let previewFor = $state('');
@@ -115,6 +117,7 @@
     understood = false;
     typed = '';
     estimate = null;
+    skipSpace = false;
     error = null;
   }
   function choosing(s: Snap) {
@@ -159,11 +162,12 @@
   let whole = $state(false);
   const destination = $derived<Destination>(where === 'folder' && folder ? { kind: 'folder', path: folder } : where === 'original' ? { kind: 'original' } : { kind: 'new' });
   const replaces = $derived(where === 'original' && overwrite !== 'never');
+  const spaceKnown = $derived(!!estimate && estimate.bytes !== null && estimate.free !== null);
   const tooBig = $derived(!!estimate && estimate.bytes !== null && estimate.free !== null && estimate.bytes > estimate.free);
   const ready = $derived(
     !busy && snap !== null && !previewing
       && (where !== 'folder' || folder !== null)
-      && (whole ? typed.trim() === task.name && !tooBig && !estimating : paths.length > 0 && (!replaces || understood)),
+      && (whole ? typed.trim() === task.name && !tooBig && !estimating && (spaceKnown || skipSpace) : paths.length > 0 && (!replaces || understood)),
   );
 
   function request(dry: boolean) {
@@ -299,9 +303,12 @@
           <p class="m-0 mt-1">This copies <strong>everything</strong> from {when(snap)} into a folder. Your current files are not touched, but it can take a long time and a lot of disk space. If you only need a few files, go back and choose them.</p>
           <p class="m-0 mt-1.5 text-muted" role="status">
             {#if estimating}Working out how big it is…
-            {:else if estimate}About <strong class="text-ink">{formatBytes(estimate.bytes)}</strong> in {(estimate.files ?? 0).toLocaleString()} files · {formatBytes(estimate.free)} free where it is going
+            {:else if estimate && estimate.bytes !== null}About <strong class="text-ink">{formatBytes(estimate.bytes)}</strong> in {(estimate.files ?? 0).toLocaleString()} files · {formatBytes(estimate.free)} free where it is going
             {:else}Size unknown.{/if}
           </p>
+          {#if !estimating && !spaceKnown}
+            <label class="mt-1.5 flex items-start gap-2"><input type="checkbox" bind:checked={skipSpace} /> <span>I could not check for free space; restore anyway</span></label>
+          {/if}
           {#if tooBig}<p class="m-0 mt-1 font-semibold text-danger" role="alert">There is not enough free space for this. Choose a folder on a bigger disk, or restore only what you need.</p>{/if}
         </section>
       {:else}

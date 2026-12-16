@@ -29,9 +29,26 @@ const RESTORE: Duration = Duration::from_secs(8 * 3600);
 /// More than this many things at once is a whole restore in disguise.
 const MAX_PATHS: usize = 100;
 
-/// The process group of the restore in progress, so that it can be stopped.
+/// The process group of the restore in progress, so that it can be stopped. `Some(0)` is a restore that has been
+/// accepted and is not running yet, which is what stops a second one slipping in.
 #[derive(Default)]
 pub struct Restoring(pub Mutex<Option<u32>>);
+
+/// Clears `Restoring` however the restore ends.
+struct Done<'a>(&'a Mutex<Option<u32>>);
+impl Drop for Done<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut g) = self.0.lock() {
+            *g = None;
+        }
+    }
+}
+
+async fn stop_group(group: u32) {
+    if group > 0 {
+        let _ = Command::new("/bin/kill").args(["-TERM", "--", &format!("-{group}")]).status().await;
+    }
+}
 
 /// Where the last restore put things, so that "Show in Finder" opens only that.
 #[derive(Default)]
@@ -94,6 +111,42 @@ fn plain(text: &str) -> bool {
     !text.is_empty() && text.len() <= 4096 && !text.chars().any(char::is_control)
 }
 
+/// vivo expands `$NAME` and a leading `~` in `--target`, so a folder with either in it would land somewhere else.
+fn expands(path: &str) -> bool {
+    path.contains('$') || path.starts_with('~')
+}
+
+/// A folder with its `..` and links followed, so that the rules judge where files would really go. The part that
+/// does not exist yet is kept as it is (and may not contain `..`).
+pub fn resolve(path: &str) -> Result<PathBuf, String> {
+    // `Path::components` drops a `.` in the middle, so look at the text itself.
+    if path.split('/').any(|part| part == "." || part == "..") {
+        return Err("A folder's address cannot contain . or .. parts.".to_string());
+    }
+    let path = Path::new(path);
+    let mut existing = path;
+    let mut rest = Vec::new();
+    while !existing.exists() {
+        rest.push(existing.file_name().ok_or("That is not a folder.")?);
+        existing = existing.parent().ok_or("That is not a folder.")?;
+    }
+    let mut out = existing.canonicalize().map_err(|e| format!("could not look at that folder: {e}"))?;
+    out.extend(rest.iter().rev());
+    Ok(out)
+}
+
+/// The files a preview lists, from restic's `restored <path> with size <n>` lines. restic also names every folder
+/// above them, which would read as if those were being replaced, so only files inside what was chosen count.
+pub fn preview_files<'a>(lines: impl Iterator<Item = &'a str>, chosen: &[String]) -> Vec<String> {
+    lines
+        .filter_map(|l| l.strip_prefix("restored"))
+        .filter_map(|l| l.trim().rsplit_once(" with size "))
+        .map(|(path, _)| path.trim().to_string())
+        .filter(|p| p.starts_with('/'))
+        .filter(|p| chosen.is_empty() || chosen.iter().any(|c| p == c || p.starts_with(&format!("{}/", c.trim_end_matches('/')))))
+        .collect()
+}
+
 /// A snapshot's id, as restic prints it: hex, and never the word `latest`, so the page restores what it showed.
 fn valid_snapshot(id: &str) -> bool {
     (4..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_hexdigit())
@@ -147,8 +200,8 @@ pub fn plan(
                 .ok_or("There are too many earlier restores of this snapshot in ~/vivo-restore. Clear some out first.")?
         }
         Destination::Folder { path } => {
-            if !plain(path) {
-                return Err("That is not a folder.".to_string());
+            if !plain(path) || expands(path) {
+                return Err("That is not a folder vivo can restore into (its address cannot contain $ or start with ~).".to_string());
             }
             let folder = PathBuf::from(path.trim_end_matches('/'));
             if !sensible_folder(&folder, home) {
@@ -274,8 +327,19 @@ pub async fn restore_snapshot(app: AppHandle, request: Request) -> Result<Value,
     if report.as_ref().is_some_and(is_running) {
         return Err("A backup is running. Restore once it has finished.".to_string());
     }
-    if app.state::<Restoring>().0.lock().map_err(|e| e.to_string())?.is_some() {
-        return Err("A restore is already running.".to_string());
+    // Claim the one restore slot in the same step that checks it.
+    let slot_state = app.state::<Restoring>();
+    {
+        let mut slot = slot_state.0.lock().map_err(|e| e.to_string())?;
+        if slot.is_some() {
+            return Err("A restore is already running.".to_string());
+        }
+        *slot = Some(0);
+    }
+    let _done = Done(&slot_state.0);
+    let mut request = request;
+    if let Destination::Folder { path } = &request.destination {
+        request.destination = Destination::Folder { path: resolve(path.trim_end_matches('/'))?.to_string_lossy().into_owned() };
     }
     let plan = plan(&request, report.as_ref(), &home(), &|p| p.exists(), &folder_is_empty)?;
 
@@ -283,9 +347,13 @@ pub async fn restore_snapshot(app: AppHandle, request: Request) -> Result<Value,
     command.args(&plan.args).env("PATH", search_path());
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).kill_on_drop(true);
     let child = command.spawn().map_err(|e| format!("could not run vivo: {e}"))?;
-    *app.state::<Restoring>().0.lock().map_err(|e| e.to_string())? = child.id();
+    let group = child.id().unwrap_or(0);
+    *app.state::<Restoring>().0.lock().map_err(|e| e.to_string())? = Some(group);
     let result = tokio::time::timeout(RESTORE, child.wait_with_output()).await;
-    *app.state::<Restoring>().0.lock().map_err(|e| e.to_string())? = None;
+    if result.is_err() {
+        // Dropping the child only ends vivo; restic is in the same group and has to be stopped too.
+        stop_group(group).await;
+    }
 
     let output = result.map_err(|_| "The restore took too long and was stopped.".to_string())?.map_err(|e| format!("could not run vivo: {e}"))?;
     let said = String::from_utf8_lossy(&output.stdout);
@@ -299,12 +367,18 @@ pub async fn restore_snapshot(app: AppHandle, request: Request) -> Result<Value,
     }
     // restic's own lines can come on either stream.
     let mut lines = said.lines().chain(errors.lines());
-    let summary = lines.clone().rfind(|l| l.starts_with("Summary:")).map(|l| l.trim_start_matches("Summary:").trim().to_string());
-    let preview: Vec<&str> = if request.dry_run {
-        lines.by_ref().filter_map(|l| l.strip_prefix("restored").map(str::trim)).filter(|p| p.starts_with('/')).take(200).collect()
-    } else {
-        Vec::new()
-    };
+    let mut summary = lines.clone().rfind(|l| l.starts_with("Summary:")).map(|l| l.trim_start_matches("Summary:").trim().to_string());
+    let mut preview: Vec<String> = Vec::new();
+    if request.dry_run {
+        // restic's own count includes every folder above the files, so say what is really there.
+        preview = preview_files(lines.by_ref(), &request.paths);
+        summary = Some(match preview.len() {
+            0 => "No files would be restored.".to_string(),
+            1 => "1 file would be restored.".to_string(),
+            n => format!("{n} files would be restored."),
+        });
+        preview.truncate(200);
+    }
     if !request.dry_run {
         *app.state::<Restored>().0.lock().map_err(|e| e.to_string())? = Some(plan.shown.clone());
     }
@@ -323,7 +397,7 @@ pub async fn restore_snapshot(app: AppHandle, request: Request) -> Result<Value,
 pub async fn cancel_restore(app: AppHandle) -> Result<(), String> {
     let group = *app.state::<Restoring>().0.lock().map_err(|e| e.to_string())?;
     if let Some(group) = group {
-        let _ = Command::new("/bin/kill").args(["-TERM", "--", &format!("-{group}")]).status().await;
+        stop_group(group).await;
     }
     Ok(())
 }
@@ -432,6 +506,37 @@ mod tests {
         let keep = with(json!({ "overwrite": "never" })).unwrap();
         assert_eq!(keep.target, Path::new("/"));
         assert!(with(json!({ "overwrite": "sometimes", "confirm": "original" })).is_err());
+    }
+
+    #[test]
+    fn a_folder_that_vivo_would_reinterpret_is_refused() {
+        for bad in ["/Users/me/$HOME/x", "/Users/me/a$b", "~/x"] {
+            let req = request(json!({ "destination": { "kind": "folder", "path": bad }, "confirm": "photos" }));
+            assert!(run(&req).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn dots_and_links_cannot_hide_where_a_folder_really_is() {
+        assert!(resolve("/Users/me/../../x").is_err());
+        assert!(resolve("/Users/./me").is_err());
+        let base = std::env::temp_dir().join(format!("vivo-tray-resolve-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let link = base.join("to-root");
+        std::os::unix::fs::symlink("/", &link).unwrap();
+        // A link to the whole disk resolves to it, which `plan` then refuses; a new folder beneath keeps its name.
+        assert_eq!(resolve(link.to_str().unwrap()).unwrap(), Path::new("/"));
+        assert_eq!(resolve(base.join("new/inner").to_str().unwrap()).unwrap(), base.canonicalize().unwrap().join("new/inner"));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_preview_lists_the_files_and_not_the_folders_above_them() {
+        let said = "restoring snapshot 8b1806de of [/d/src] at 2026\nrestored  /d/src/a.txt with size 4 B\nrestored  /d/src/dir/b.txt with size 6 B\nrestored  /d/src/dir\nrestored  /d/src\nrestored  /d\nSummary: Restored 5 / 2 files/dirs (10 B / 10 B) in 0:00";
+        assert_eq!(preview_files(said.lines(), &["/d/src/a.txt".to_string()]), ["/d/src/a.txt"]);
+        assert_eq!(preview_files(said.lines(), &["/d/src/dir".to_string()]), ["/d/src/dir/b.txt"]);
+        assert_eq!(preview_files(said.lines(), &["/d/src/d".to_string()]), Vec::<String>::new());
+        assert_eq!(preview_files(said.lines(), &[]), ["/d/src/a.txt", "/d/src/dir/b.txt"]);
     }
 
     #[test]
