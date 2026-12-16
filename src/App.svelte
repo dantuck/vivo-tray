@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import Restore from './Restore.svelte';
   import Settings from './Settings.svelte';
   import Notes from './Notes.svelte';
   import HealthRing, { type Arc } from './HealthRing.svelte';
@@ -13,6 +14,8 @@
   } from './lib/vivo';
 
   let settingsOpen = $state(false);
+  // The task whose snapshots are being looked through, and the day a click on its chart named.
+  let restoring = $state<{ name: string; day: number | null } | null>(null);
   let report = $state<Report | null>(null);
   let error = $state<string | null>(null);
   let refreshing = $state(false);
@@ -26,6 +29,8 @@
 
   const head = $derived(report ? headline(report) : null);
   const busy = $derived((report?.running.length ?? 0) > 0);
+  // Looked up in the report each time, so it follows the task as vivo reports it.
+  const restoringTask = $derived(restoring ? report?.tasks.find((t) => t.name === restoring!.name) : undefined);
 
   const counts = $derived(report ? tally(report) : null);
   const arcs = $derived<Arc[]>(
@@ -189,7 +194,9 @@
   });
 </script>
 
-{#if settingsOpen}
+{#if restoring && restoringTask}
+  <Restore task={restoringTask} {now} {busy} day={restoring.day} history={histories[restoring.name] ?? null} onback={() => { restoring = null; }} />
+{:else if settingsOpen}
   <Settings onback={() => { settingsOpen = false; }} />
 {:else}
 <main class="flex h-screen flex-col overflow-hidden rounded-2xl border border-line bg-panel text-ink">
@@ -261,6 +268,7 @@
             {task} {report} {now} {busy} open={isOpen(task)} history={histories[task.name] ?? null}
             ontoggle={() => { opened[task.name] = !isOpen(task); }}
             onbackup={() => backUp(task.name)}
+            onrestore={(day) => { restoring = { name: task.name, day }; }}
             onnotice={(m) => { notice = m; }}
           />
         {/each}

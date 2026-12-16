@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { changeConfig, getSettings, type Change, type Settings, type TaskSetting } from './lib/vivo';
   import { compactPath, middle } from './lib/path';
+  import { plural } from './lib/summary';
   import PathInput from './PathInput.svelte';
   import { dayName, days, describeSchedule, parseSchedule } from './lib/schedule';
 
@@ -130,7 +131,6 @@
 
   const validTime = $derived(/^([01]\d|2[0-3]):[0-5]\d$/.test(at.trim()));
   const validRemote = $derived(/^(rustfs|s3|b2):\S+/.test(url.trim()));
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   async function startAdding() {
     adding = !adding;
