@@ -3,6 +3,14 @@
 <!-- Newest first. scripts/release.mjs reads this: "## x.y.z - YYYY-MM-DD", then "### Heading" and one "- item" per line.
      Write for people who use Vivo, not for developers. `backticks` are the only formatting. -->
 
+## 0.3.2 - 2026-12-15
+
+### New
+- Each off-site copy in an open backup has its own **Verify** button. It checks that the copy is in good shape without downloading any of your data, and says what it found right under that copy.
+
+### Better
+- The "Next backup" line for a backup that runs as part of a group now has the spacing it should.
+
 ## 0.3.1 - 2026-12-15
 
 ### Better
