@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 IDENTITY="${VIVO_MACOS_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 [ -n "$IDENTITY" ] || { echo "No \"Developer ID Application\" identity in the keychain." >&2; exit 1; }
 echo "==> Signing as $IDENTITY"
+FREE_GB=$(df -Pk . | awk 'NR==2 { print int($4 / 1048576) }')
+[ "$FREE_GB" -ge 10 ] || echo "Warning: only ${FREE_GB} GB free; the build may run out. See: pnpm tidy --deep" >&2
 
 # Tauri notarizes by itself when these are set, and notarizing is a separate step on purpose.
 unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
