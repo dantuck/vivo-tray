@@ -19,7 +19,8 @@
     "build-macos": "sh scripts/build-macos.sh",
     "notarize-macos": "sh scripts/notarize-macos.sh",
     "bump-version": "sh scripts/bump-version.sh",
-    "publish-release": "node scripts/publish-release.mjs"
+    "publish-release": "node scripts/publish-release.mjs",
+    "tidy": "sh scripts/clean.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1"
