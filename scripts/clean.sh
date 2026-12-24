@@ -62,20 +62,27 @@ else
   remove "$TARGET"/*/incremental "$TARGET/debug/bundle"
 fi
 
-echo "$TOTAL_KB" | awk -v yes="$YES" '{ printf "%s %.1f GB\n", (yes ? "Removed" : "Would remove"), $1 / 1048576 }'
-
 if [ "$PUBLISHED" = 0 ] && [ "$DEEP" = 0 ] && [ -d "$TARGET" ]; then
   if command -v cargo-sweep >/dev/null 2>&1; then
     echo "Cargo files unused for 14 days:"
-    if [ "$YES" = 1 ]; then
-      cargo sweep --time 14 src-tauri
-    else
-      cargo sweep --dry-run --time 14 src-tauri
-    fi
+    dry=--dry-run
+    [ "$YES" = 0 ] || dry=
+    swept=$(cargo sweep $dry --time 14 src-tauri 2>&1) || { echo "$swept" >&2; exit 1; }
+    echo "$swept"
+    # Add what it reports ("Cleaned 1.50 GiB from ...") to the total.
+    kb=$(echo "$swept" | awk '{
+      for (i = 2; i <= NF; i++) {
+        unit = $i == "KiB" ? 1 : $i == "MiB" ? 1024 : $i == "GiB" ? 1048576 : $i == "TiB" ? 1073741824 : 0
+        if (unit && $(i + 1) == "from") sum += $(i - 1) * unit
+      }
+    } END { printf "%d", sum }')
+    TOTAL_KB=$((TOTAL_KB + kb))
   else
     echo "Skipped old Cargo files: install with 'cargo install cargo-sweep'."
   fi
 fi
+
+echo "$TOTAL_KB" | awk -v yes="$YES" '{ printf "%s %.1f GB\n", (yes ? "Removed" : "Would remove up to"), $1 / 1048576 }'
 
 # The store is shared by all projects, but only unreferenced packages go. pnpm
 # can't preview this, so it isn't in the total.
