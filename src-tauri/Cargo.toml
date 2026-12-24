@@ -18,6 +18,17 @@ tokio = { version = "1", features = ["process", "sync", "time"] }
 [dev-dependencies]
 tempfile = "3"
 
+# Smaller target/: file and line in backtraces, no debug info for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Without debug info Cargo strips build tools, which then fail to load on recent macOS.
+[profile.dev.build-override]
+strip = "none"
+
 # A smaller app: whole-program optimisation, no symbols.
 [profile.release]
 lto = true
